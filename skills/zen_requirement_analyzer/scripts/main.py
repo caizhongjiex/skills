@@ -41,7 +41,7 @@ def main():
     # 生成设计文档
     print("3. 生成研发设计文档")
     design_doc = generate_design_doc(analysis_result)
-    filename = save_design_doc(design_doc)
+    filename = save_design_doc(design_doc, story_id=story_id)
     print(f"✅ 研发设计文档已生成: {filename}\n")
 
     print("=== 需求分析与设计文档生成完成 ===")

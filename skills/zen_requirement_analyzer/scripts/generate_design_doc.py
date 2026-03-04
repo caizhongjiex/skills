@@ -252,19 +252,24 @@ TODO: 添加术语表
 
     return doc_content
 
-def save_design_doc(doc_content, filename=None):
+def save_design_doc(doc_content, filename=None, story_id=None):
     """
     保存设计文档到文件
 
     Args:
         doc_content: 文档内容
         filename: 文件名
+        story_id: 需求号（用于命名）
 
     Returns:
         str: 保存的文件名
     """
     if filename is None:
-        filename = f"研发设计文档_{datetime.datetime.now().strftime('%Y%m%d%H%M%S')}.md"
+        timestamp = datetime.datetime.now().strftime('%Y%m%d%H%M%S')
+        if story_id:
+            filename = f"研发设计文档_{story_id}_{timestamp}.md"
+        else:
+            filename = f"研发设计文档_{timestamp}.md"
 
     with open(filename, 'w', encoding='utf-8') as f:
         f.write(doc_content)
