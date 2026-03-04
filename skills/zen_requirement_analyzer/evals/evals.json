@@ -1,0 +1,17 @@
+{
+  "skill_name": "zen_requirement_analyzer",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "分析需求号为 100 的禅道需求，并生成研发设计文档",
+      "expected_output": "成功获取需求标题和描述，分析完毕后生成完整的研发设计文档",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "请帮我分析需求号为 200 的禅道需求，然后生成研发设计文档",
+      "expected_output": "成功获取需求标题和描述，分析完毕后生成完整的研发设计文档",
+      "files": []
+    }
+  ]
+}

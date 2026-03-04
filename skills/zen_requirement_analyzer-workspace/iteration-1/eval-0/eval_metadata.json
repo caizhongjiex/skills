@@ -1,0 +1,19 @@
+{
+  "eval_id": 0,
+  "eval_name": "需求号100分析测试",
+  "prompt": "分析需求号为 100 的禅道需求，并生成研发设计文档",
+  "assertions": [
+    {
+      "name": "文档生成成功",
+      "description": "检查是否生成了研发设计文档",
+      "type": "file_exists",
+      "file_path": "研发设计文档_*.md"
+    },
+    {
+      "name": "文档结构完整",
+      "description": "检查文档是否包含完整的章节结构",
+      "type": "contains_text",
+      "text": ["## 1. 需求概述", "## 2. 需求分析", "## 3. 技术架构设计"]
+    }
+  ]
+}

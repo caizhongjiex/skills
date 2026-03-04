@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang='zh-cn'>
+<head>
+  <meta charset='utf-8'>
+  <meta http-equiv='X-UA-Compatible' content='IE=edge'>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="renderer" content="webkit">
+  <title>STORY #38180 【浣江gis】营业所管网巡检报表，需支持营业员自定义勾选，同时报表加入汇总一栏 - HopeMap外勤管理平台 - 禅道</title>
+<script>window.config={"webRoot":"\/zentao\/","debug":false,"appName":"","cookieLife":30,"requestType":"PATH_INFO","requestFix":"-","moduleVar":"m","methodVar":"f","viewVar":"t","defaultView":"html","themeRoot":"\/zentao\/theme\/","currentModule":"story","currentMethod":"view","clientLang":"zh-cn","requiredFields":"","router":"\/zentao\/index.php","save":"\u4fdd\u5b58","runMode":"","timeout":40000,"pingInterval":""};
+window.lang={"submitting":"\u7a0d\u5019...","save":"\u4fdd\u5b58","timeout":"\u8fde\u63a5\u8d85\u65f6\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u73af\u5883\uff0c\u6216\u91cd\u8bd5\uff01"};
+
+</script>
+<script>config.onlybody = "no";</script><link rel='stylesheet' href='/zentao/theme/default/zh-cn.default.css?v=11.4.1' type='text/css' media='screen' />
+<script src='/zentao/js/all.js?v=11.4.1'></script>
+<style>.linkbox{height:180px; overflow-y:auto}
+.tab-pane h6 {margin: 0px; padding: 10px;}
+.tab-pane h6, .tab-pane table {border: 1px solid #ddd; border-top: none;}
+.tab-pane .table-data.table-borderless {border: none!important}
+
+.input-group .control-product + .chosen-container-single .chosen-single {border-radius: 2px 0 0 2px; border-right-width: 0; padding-right: 1px;}
+.input-group .control-product + .chosen-container-active .chosen-single {border-right-width: 1px; padding-right: 0;}
+.input-group .control-branch + .chosen-container-single .chosen-single {border-radius: 0 2px 2px 0;}
+
+#batchCreateForm .input-group, #batchEditForm .input-group,
+#batchCreateForm .input-group .form-control, #batchEditForm .input-group .form-control{position: static;}
+#batchCreateForm .input-group .colorpicker, #batchEditForm .input-group .colorpicker{z-index: 2;}
+#batchCreateForm .input-group .colorpicker.open, #batchEditForm .input-group .colorpicker.open{z-index: 5;}
+.side-col .cell{padding:0px;}
+.side-col #legendProjectAndTask .list-unstyled{padding:10px; border-top:0px; margin:0px;}
+.col-4 .cell .tab-content .text-top{padding-top: 1px}
+</style><link rel='icon' href='/zentao/favicon.ico' type='image/x-icon' />
+<link rel='shortcut icon' href='/zentao/favicon.ico' type='image/x-icon' />
+<!--[if lt IE 10]>
+<script src='/zentao/js/jquery/placeholder/min.js?v=11.4.1'></script>
+<![endif]-->
+</head>
+<body>
+<script>
+var chooseUsersToMail    = '选择要发信通知的用户...';
+$(document).ready(function()
+{
+    $("#mailto").attr('data-placeholder', chooseUsersToMail);
+    $("#mailto, #productID").chosen();
+});
+</script>
+<header id='header'>
+  <div id='mainHeader'>
+    <div class='container'>
+      <hgroup id='heading'>
+                <h1 id='companyname' title='武汉众智鸿图科技有限公司'><a href='/zentao/index.html' >武汉众智鸿图科技有限公司</a>
+</h1>
+      </hgroup>
+      <nav id='navbar'><ul class='nav nav-default'>
+<li  data-id='qaDashboard'><a href='/zentao/report-deveffect.html' >质量看板</a></li>
+<li class='divider'></li><li  data-id='my'><a href='/zentao/my/' ><span> 我的地盘</span></a></li>
+<li class='active' data-id='product'><a href='/zentao/product-index-no.html' class='active'>产品</a></li>
+<li  data-id='project'><a href='/zentao/project-index-no.html' >项目</a></li>
+<li  data-id='qa'><a href='/zentao/qa/' >测试</a></li>
+<li class='divider'></li><li  data-id='doc'><a href='/zentao/doc/' >文档</a></li>
+<li  data-id='report'><a href='/zentao/report-statconsumed.html' >统计</a></li>
+<li class='divider'></li><li  data-id='company'><a href='/zentao/company/' >组织</a></li>
+</ul>
+</nav>
+      <div id='toolbar'>
+        <div id="userMenu">
+          <div id='searchbox'><div class='input-group'><div class='input-group-btn'><a data-toggle='dropdown' class='btn btn-link'><span id='searchTypeName'>需求</span> <span class='caret'></span></a><input type='hidden' name='searchType' id='searchType' value='story'  />
+<ul id='searchTypeMenu' class='dropdown-menu'><li ><a href='javascript:$.setSearchType("bug");' data-value='bug'>Bug</a></li><li class='selected'><a href='javascript:$.setSearchType("story");' data-value='story'>需求</a></li><li ><a href='javascript:$.setSearchType("task");' data-value='task'>任务</a></li><li ><a href='javascript:$.setSearchType("testcase");' data-value='testcase'>用例</a></li><li ><a href='javascript:$.setSearchType("project");' data-value='project'>项目</a></li><li ><a href='javascript:$.setSearchType("product");' data-value='product'>产品</a></li><li ><a href='javascript:$.setSearchType("user");' data-value='user'>用户</a></li><li ><a href='javascript:$.setSearchType("build");' data-value='build'>版本</a></li><li ><a href='javascript:$.setSearchType("release");' data-value='release'>发布</a></li><li ><a href='javascript:$.setSearchType("productplan");' data-value='productplan'>产品计划</a></li><li ><a href='javascript:$.setSearchType("testtask");' data-value='testtask'>测试单</a></li><li ><a href='javascript:$.setSearchType("doc");' data-value='doc'>文档</a></li><li ><a href='javascript:$.setSearchType("testsuite");' data-value='testsuite'>用例库</a></li><li ><a href='javascript:$.setSearchType("testreport");' data-value='testreport'>测试报告</a></li></ul></div><input id='searchInput' class='form-control search-input' type='search' onclick='this.value=""' onkeydown='if(event.keyCode==13) $.gotoObject();' placeholder='编号(ctrl+g)'/></div><a href='javascript:$.gotoObject();' class='btn btn-link' id='searchGo'>GO!</a></div>
+          <ul id="userNav" class="nav nav-default">
+            <li><a class='dropdown-toggle' data-toggle='dropdown'><span class='user-name'>蔡忠杰</span><span class='caret'></span></a><ul class='dropdown-menu pull-right'><li class="user-profile-item"><a href='/zentao/my-profile.html?onlybody=yes' class='iframe no-role' data-width='600'><div class='avatar avatar bg-secondary avatar-circle'>C</div>
+<div class="user-profile-name">蔡忠杰</div></a></li><li class="divider"></li><li><a href='/zentao/my-profile.html?onlybody=yes' class='iframe' data-width='600'>个人档案</a>
+</li><li><a href='/zentao/my-changepassword.html?onlybody=yes' class='iframe' data-width='500'>更改密码</a>
+</li><li class='divider'></li><li class='dropdown-submenu'><a href='javascript:;'>主题</a><ul class='dropdown-menu pull-left'><li class='selected'><a href='javascript:selectTheme("default");' data-value='default'>禅道蓝（默认）</a></li><li ><a href='javascript:selectTheme("green");' data-value='green'>叶兰绿</a></li><li ><a href='javascript:selectTheme("red");' data-value='red'>赤诚红</a></li><li ><a href='javascript:selectTheme("purple");' data-value='purple'>玉烟紫</a></li><li ><a href='javascript:selectTheme("pink");' data-value='pink'>芙蕖粉</a></li><li ><a href='javascript:selectTheme("blackberry");' data-value='blackberry'>露莓黑</a></li><li ><a href='javascript:selectTheme("classic");' data-value='classic'>经典蓝</a></li></ul></li><li class='dropdown-submenu'><a href='javascript:;'>Language</a><ul class='dropdown-menu pull-left'><li class='selected'><a href='javascript:selectLang("zh-cn");'>简体</a></li><li ><a href='javascript:selectLang("zh-tw");'>繁體</a></li><li ><a href='javascript:selectLang("en");'>English</a></li></ul></li><li class='custom-item'><a href='/zentao/custom-ajaxMenu-story-view.html?onlybody=yes' data-toggle='modal' data-type='iframe' data-icon='cog' data-width='80%'>自定义导航</a></li><li class="divider"></li><li class='dropdown-submenu'><a data-toggle='dropdown'>帮助</a><ul class='dropdown-menu pull-left'><li><a href='/zentao/tutorial-start.html' class='iframe' data-class-name='modal-inverse' data-width='800' data-headerless='true' data-backdrop='true' data-keyboard='true'>新手教程</a>
+</li><li><a href='https://www.zentao.net/book/zentaopmshelp.html?fullScreen=zentao' class='open-help-tab' target='_blank'>手册</a>
+</li><li><a href='/zentao/misc-changeLog.html' class='iframe' data-width='800' data-headerless='true' data-backdrop='true' data-keyboard='true'>修改日志</a>
+</li></ul></li>
+<li><a href='/zentao/misc-about.html' class='about iframe' data-width='900' data-headerless='true' data-backdrop='true' data-keyboard='true' data-class='modal-about'>关于禅道</a>
+</li><li class="divider"></li><li><a href='/zentao/user-logout.html' >退出</a>
+</li></ul></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id='subHeader'>
+    <div class='container'>
+      <div id="pageNav" class='btn-toolbar'><div class="btn-group angle-btn"><div class="btn-group"><button data-toggle="dropdown" type="button" class="btn">产品主页 <span class="caret"></span></button><ul class="dropdown-menu"><li><a href='/zentao/product-index-no.html' ><i class="icon icon-home"></i> 产品主页</a>
+</li><li><a href='/zentao/product-all.html' ><i class="icon icon-cards-view"></i> 所有产品</a>
+</li><li><a href='/zentao/product-create.html' ><i class="icon icon-plus"></i> 添加产品</a>
+</li></ul></div></div><div class='btn-group angle-btn'><div class='btn-group'><button data-toggle='dropdown' type='button' class='btn btn-limit' id='currentItem' title='HopeMap外勤管理平台'>HopeMap外勤管理平台 <span class='caret'></span></button><div id='dropMenu' class='dropdown-menu search-list' data-ride='searchList' data-url='/zentao/product-ajaxGetDropMenu-38-product-browse-.html'><div class="input-control search-box has-icon-left has-icon-right search-example"><input type="search" class="form-control search-input" /><label class="input-control-icon-left search-icon"><i class="icon icon-search"></i></label><a class="input-control-icon-right search-clear-btn"><i class="icon icon-close icon-sm"></i></a></div></div></div></div></div>
+      <nav id='subNavbar'><ul class='nav nav-default'>
+<li class=' active' data-id='story'><a href='/zentao/product-browse-38.html' >需求</a>
+</li>
+<li class='divider'></li><li class=' ' data-id='plan'><a href='/zentao/productplan-browse-38.html' >计划</a>
+</li>
+<li class=' ' data-id='release'><a href='/zentao/release-browse-38.html' >发布</a>
+</li>
+<li class=' ' data-id='roadmap'><a href='/zentao/product-roadmap-38.html' >路线图</a>
+</li>
+<li class='divider'></li><li class=' ' data-id='project'><a href='/zentao/product-project-all-38.html' >项目</a>
+</li>
+<li class=' ' data-id='dynamic'><a href='/zentao/product-dynamic-38.html' >动态</a>
+</li>
+<li class='divider'></li><li class=' ' data-id='doc'><a href='/zentao/doc-objectLibs-product-38-product.html' >文档</a>
+</li>
+<li class=' ' data-id='module'><a href='/zentao/tree-browse-38-story.html' >模块</a>
+</li>
+<li class=' ' data-id='view'><a href='/zentao/product-view-38.html' >概况</a>
+</li>
+<li class=' ' data-id='task'><a href='/zentao/product-task-38.html' >任务</a>
+</li>
+</ul>
+</nav>
+      <div id="pageActions"><div class='btn-toolbar'></div></div>
+    </div>
+  </div>
+  </header>
+
+<main id='main'  >
+  <div class='container'>
+<script src='/zentao/js/kindeditor/kindeditor.min.js'></script>
+<script src='/zentao/js/kindeditor/lang/zh_CN.js'></script>
+<script>
+(function($) {
+    var kuid = '69a8304b2fb5f';
+    var editor = {"id":["comment","lastComment"],"tools":"simpleTools"};
+    var K = KindEditor;
+
+    var bugTools =
+    [ 'formatblock', 'fontname', 'fontsize', '|', 'forecolor', 'hilitecolor', 'bold', 'italic','underline', '|',
+    'justifyleft', 'justifycenter', 'justifyright', 'insertorderedlist', 'insertunorderedlist', '|',
+    'emoticons', 'image', 'code', 'link', '|', 'removeformat','undo', 'redo', 'fullscreen', 'source', 'about'];
+    var simpleTools =
+    [ 'formatblock', 'fontname', 'fontsize', '|', 'forecolor', 'hilitecolor', 'bold', 'italic','underline', '|',
+    'justifyleft', 'justifycenter', 'justifyright', 'insertorderedlist', 'insertunorderedlist', '|',
+    'emoticons', 'image', 'code', 'link', '|', 'removeformat','undo', 'redo', 'fullscreen', 'source', 'about'];
+    var fullTools =
+    [ 'formatblock', 'fontname', 'fontsize', 'lineheight', '|', 'forecolor', 'hilitecolor', '|', 'bold', 'italic','underline', 'strikethrough', '|',
+    'justifyleft', 'justifycenter', 'justifyright', 'justifyfull', '|',
+    'insertorderedlist', 'insertunorderedlist', '|',
+    'emoticons', 'image', 'insertfile', 'hr', '|', 'link', 'unlink', '/',
+    'undo', 'redo', '|', 'selectall', 'cut', 'copy', 'paste', '|', 'plainpaste', 'wordpaste', '|', 'removeformat', 'clearhtml','quickformat', '|',
+    'indent', 'outdent', 'subscript', 'superscript', '|',
+    'table', 'code', '|', 'pagebreak', 'anchor', '|',
+    'fullscreen', 'source', 'preview', 'about'];
+    var editorToolsMap = {fullTools: fullTools, simpleTools: simpleTools, bugTools: bugTools};
+    var imageLoadingEle = '<div class="image-loading-ele small" style="padding: 5px; background: #FFF3E0; width: 300px; border-radius: 2px; border: 1px solid #FF9800; color: #ff5d5d; margin: 10px 0;"><i class="icon icon-spin icon-spinner-indicator muted"></i> 正在上传图片，请稍后...</div>';
+
+    // Kindeditor default options
+    var editorDefaults =
+    {
+        cssPath: [config.themeRoot + 'zui/css/min.css', config.themeRoot + 'zui/css/zzht.css'],
+        width: '100%',
+        height: '400px',
+        filterMode: true,
+        bodyClass: 'article-content',
+        urlType: 'absolute',
+        uploadJson: createLink('file', 'ajaxUpload', 'uid=' + kuid),
+        allowFileManager: true,
+        langType: 'zh_CN',
+    };
+
+    window.editor = {};
+    var nextFormControl = 'input:not([type="hidden"]), textarea:not(.ke-edit-textarea), button[type="submit"], select';
+
+    // Init kindeditor
+    var setKindeditor = function(element, options)
+    {
+        var $editor  = $(element);
+        var pasted   = false;
+        options      = $.extend({}, editorDefaults, $editor.data(), options);
+        var editorID = $editor.attr('id');
+        if(editorID === undefined)
+        {
+            editorID = 'kindeditor-' + $.zui.uuid();
+            $editor.attr('id', editorID);
+        }
+
+        var editorTool  = editorToolsMap[options.tools || editor.tools] || simpleTools;
+        var placeholder = $editor.attr('placeholder') || options.placeholder || '';
+
+        /* Remove fullscreen in modal. */
+        if(config.onlybody == 'yes')
+        {
+            var newEditorTool = new Array();
+            for(i in editorTool)
+            {
+                if(editorTool[i] != 'fullscreen') newEditorTool.push(editorTool[i]);
+            }
+            editorTool = newEditorTool;
+        }
+
+        $.extend(options,
+        {
+            items: editorTool,
+            afterChange: function(){$editor.change().hide();},
+            afterCreate : function()
+            {
+                var frame = this.edit;
+                var doc   = this.edit.doc;
+                var cmd   = this.edit.cmd;
+                pasted    = true;
+                if(!K.WEBKIT && !K.GECKO)
+                {
+                    var pasted = false;
+                    $(doc.body).bind('paste', function(ev)
+                    {
+                        pasted = true;
+                        return true;
+                    });
+                    setTimeout(function()
+                    {
+                        $(doc.body).bind('keyup', function(ev)
+                        {
+                            if(pasted)
+                            {
+                                pasted = false;
+                                return true;
+                            }
+                            if(ev.keyCode == 86 && ev.ctrlKey) alert('您的浏览器不支持粘贴图片！');
+                        })
+                    }, 10);
+                }
+                if(pasted && placeholder.indexOf('可以在编辑器直接贴图。') < 0)
+                {
+                    if(placeholder) placeholder += '<br />';
+                    placeholder += ' 可以在编辑器直接贴图。';
+                }
+
+                var pasteBegin = function()
+                {
+                    $.enableForm(false, 0, 1);
+                    $('body').one('click.ke' + kuid, function(){$.enableForm(true);});
+                    cmd.inserthtml(imageLoadingEle);
+                    keditor.readonly(true);
+                };
+
+                var pasteEnd = function(error)
+                {
+                    if(error)
+                    {
+                        if(error === true) error = '贴图失败，请稍后重试。';
+                        $.zui.messager.danger(error, {placement: 'center'});
+                    }
+                    $.enableForm(true, 0, 1);
+                    $('body').off('.ke' + kuid);
+                    $(doc.body).find('.image-loading-ele').remove();
+                    keditor.readonly(false);
+                };
+
+                var pasteUrl = createLink('file', 'ajaxPasteImage', 'uid=' + kuid);
+
+                /* Paste in chrome.*/
+                /* Code reference from http://www.foliotek.com/devblog/copy-images-from-clipboard-in-javascript/. */
+                if(K.WEBKIT)
+                {
+                    $(doc.body).bind('paste', function(ev)
+                    {
+                        var $this    = $(this);
+                        var original = ev.originalEvent;
+                        var file     = original.clipboardData.items[0].getAsFile();
+                        if(file)
+                        {
+                            pasteBegin();
+
+                            var reader = new FileReader();
+                            reader.onload = function(evt)
+                            {
+                                var result = evt.target.result;
+                                var arr    = result.split(",");
+                                var data   = arr[1]; // raw base64
+                                var contentType = arr[0].split(";")[0].split(":")[1];
+
+                                html = '<img src="' + result + '" alt="" />';
+                                $.post(pasteUrl, {editor: html}, function(data)
+                                {
+                                    cmd.inserthtml(data);
+                                    pasteEnd();
+                                }).error(function()
+                                {
+                                    pasteEnd(true);
+                                });
+                            };
+                            reader.readAsDataURL(file);
+                        }
+                    });
+                }
+                /* Paste in firefox and other firefox. */
+                else
+                {
+                    K(doc.body).bind('paste', function(ev)
+                    {
+                        setTimeout(function()
+                        {
+                            var html = K(doc.body).html();
+                            if(html.search(/<img src="data:.+;base64,/) > -1)
+                            {
+                                pasteBegin();
+                                $.post(pasteUrl, {editor: html}, function(data)
+                                {
+                                    if(data.indexOf('<img') === 0) data = '<p>' + data + '</p>';
+                                    frame.html(data);
+                                    pasteEnd();
+                                }).error(function()
+                                {
+                                    pasteEnd(true);
+                                });
+                            }
+                        }, 80);
+                    });
+                }
+                /* End */
+
+                /* Add for placeholder. */
+                $(this.edit.doc).find('body').after('<span class="kindeditor-ph" style="width:100%;color:#888; padding:5px 5px 5px 7px; background-color:transparent; position:absolute;z-index:10;top:2px;border:0;overflow:auto;resize:none; font-size:13px;"></span>');
+                var $placeholder = $(this.edit.doc).find('.kindeditor-ph');
+                $placeholder.html(placeholder);
+                $placeholder.css('pointerEvents', 'none');
+                $placeholder.click(function(){frame.doc.body.focus()});
+                if(frame.html() != '') $placeholder.hide();
+            },
+            afterFocus: function()
+            {
+                var frame = this.edit;
+                var $placeholder = $(frame.doc).find('.kindeditor-ph');
+                if($placeholder.size() == 0)
+                {
+                    setTimeout(function(){$(frame.doc).find('.kindeditor-ph').hide();}, 50);
+                }
+                else
+                {
+                    $placeholder.hide();
+                }
+                $editor.prev('.ke-container').addClass('focus');
+                $(document).trigger('mousedown'); // see http://pms.zentao.net/task-view-5115.html
+            },
+            afterBlur: function()
+            {
+                this.sync();
+                $editor.prev('.ke-container').removeClass('focus');
+                var frame = this.edit;
+                if(K(frame.doc.body).html() == '') $(frame.doc).find('.kindeditor-ph').show();
+            },
+            afterTab: function(id)
+            {
+                var $next = $editor.next(nextFormControl);
+                if(!$next.length) $next = $editor.parent().next().find(nextFormControl);
+                if(!$next.length) $next = $editor.parent().parent().next().find(nextFormControl);
+                $next = $next.first().focus();
+                var keditor = $next.data('keditor');
+                if(keditor) keditor.focus();
+                else if($next.hasClass('chosen')) $next.trigger('chosen:activate');
+            }
+        });
+
+        try
+        {
+            var keditor = K.create('#' + editorID, options);
+            window.editor['#'] = window.editor[editorID] = keditor;
+            $editor.data('keditor', keditor);
+            return keditor;
+        }
+        catch(e){return false;}
+    };
+
+    // Init kindeditor with jquery way
+    $.fn.kindeditor = function(options)
+    {
+        return this.each(function()
+        {
+            setKindeditor(this, options);
+        });
+    };
+
+    // Init all kindeditor
+    var initKindeditor = function(afterInit)
+    {
+        var $submitBtn = $('form :input[type=submit]');
+        if($submitBtn.length)
+        {
+            $submitBtn.next('#uid').remove();
+            $submitBtn.after("<input type='hidden' id='uid' name='uid' value=" + kuid + ">");
+        }
+        if($.isFunction(afterInit)) afterInit();
+        $.each(editor.id, function(key, editorID)
+        {
+            setKindeditor('#' + editorID);
+        });
+    };
+
+    // Init all kindeditors when document is ready
+    $(initKindeditor);
+}(jQuery));
+</script>
+<script>sysurl = "http:\/\/114.215.149.146";</script>
+
+<style>
+  .main-col .cell .detail a {
+    color: blue;
+    text-decoration: underline;
+  }
+</style>
+
+<div id="mainMenu" class="clearfix">
+  <div class="btn-toolbar pull-left">
+          <a href='/zentao/product-browse-38-0-0.html' class='btn btn-secondary'><i class="icon icon-back icon-sm"></i> 返回</a>
+      <div class="divider"></div>
+        <div class="page-title">
+      <span class="label label-id">38180</span>
+      <span class="text" title='【浣江gis】营业所管网巡检报表，需支持营业员自定义勾选，同时报表加入汇总一栏' style='color: '>【浣江gis】营业所管网巡检报表，需支持营业员自定义勾选，同时报表加入汇总一栏</span>
+                </div>
+  </div>
+      <div class="btn-toolbar pull-right">
+      <a href='/zentao/story-create-38-0-0.html' class='btn btn-primary'><i class='icon icon-plus'></i>提需求</a>
+    </div>
+  </div>
+<div id="mainContent" class="main-row">
+  <div class="main-col col-8">
+    <div class="cell">
+      <!-- 需求描述 -->
+      <div class="detail">
+        <div class="detail-title">需求描述</div>
+        <div class="detail-content article-content"><img onload="setImageSize(this,0)" src="/zentao/file-read-259699.png" alt="" /></div>
+      </div>
+      <!-- 验收标准 -->
+      <div class="detail">
+        <div class="detail-title">验收标准</div>
+        <div class="detail-content article-content"></div>
+      </div>
+      <div class="detail" style="display: flex;">
+        <div style="width:50%">
+
+          <div class="detail-title">研发详设</div>
+          <div class="detail-content article-content"><span style="color:red">!!!暂无设计!!!</span></div>
+        </div>
+        <div style="height: 100%; border: 1px"></div>
+        <div style="width:50%">
+
+          <div class="detail-title">代码走查</div>
+          <div class="detail-content article-content"><span style="color:red">!!!暂无代码评审!!!</span></div>
+        </div>
+      </div>
+      <!-- 附件 -->
+                  <div class="detail histories" id='actionbox' data-textDiff="文本格式" data-original="原始格式">
+<style>.histories-list > li{word-break: break-all; word-wrap: break-word;}</style>
+  <script>
+  $(function()
+  {
+      var diffButton = '<button type="button" class="btn btn-mini btn-icon btn-strip"><i class="icon icon-code icon-sm"></i></button>';
+      var newBoxID = '';
+      var oldBoxID = '';
+      $('blockquote.textdiff').each(function()
+      {
+          newBoxID = $(this).parent().attr('id');
+          if(newBoxID != oldBoxID)
+          {
+              oldBoxID = newBoxID;
+              if($(this).html() != $(this).next().html()) $(this).closest('.history-changes').before(diffButton);
+          }
+      })
+  })
+  </script>
+    <div class="detail-title">
+      历史记录 &nbsp;
+    <button type="button" class="btn btn-mini btn-icon btn-reverse" title='切换顺序'>
+      <i class="icon icon-arrow-up icon-sm"></i>
+    </button>
+    <button type="button" class="btn btn-mini btn-icon btn-expand-all" title='切换显示'>
+      <i class="icon icon-plus icon-sm"></i>
+    </button>
+     <button type='button' class='btn btn-link pull-right btn-comment' ><i class="icon icon-chat-line"></i> 添加备注</button><div class="modal fade modal-comment">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal"><i class="icon icon-close"></i></button>
+        <h4 class="modal-title">添加备注</h4>
+      </div>
+      <div class="modal-body">
+        <form class="load-indicator" action="/zentao/action-comment-story-38180.html" target='hiddenwin' method='post'>
+          <div class="form-group">
+            <textarea id='comment' name='comment' class="form-control" rows="8" autofocus="autofocus"></textarea>
+          </div>
+          <div class="form-group form-actions text-center">
+            <button type="submit" class="btn btn-primary btn-wide">保存</button>
+            <button type="button" class="btn btn-wide" data-dismiss="modal">关闭</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>  </div>
+      <div class="detail-content">
+      <ol class='histories-list'>
+                        <li value='1'>
+                2026-03-02 15:55:38, 由 <strong>陈荣</strong> 创建。
+                      </li>
+          </ol>
+  </div>
+</div>
+    </div>
+    <div class='main-actions'>
+      <div class="btn-toolbar">
+        <a href='/zentao/product-browse-38-0-0.html' id='back' class='btn' title=返回[快捷键:Alt+↑]><i class="icon-goback icon-back"></i> 返回</a>
+        <div class='divider'></div>                  <a href='/zentao/story-change-38180.html' class='btn btn-link showinonlybody' ><i class='icon-story-change icon-fork'></i> <span class='text'>变更</span></a>
+<a href='/zentao/story-review-38180.html' class='btn btn-link showinonlybody' ><i class='icon-story-review icon-glasses'></i> <span class='text'>评审</span></a>
+<a href='/zentao/story-batchCreate-38-0-0-38180.html?onlybody=yes' class='btn' data-toggle='modal' data-type='iframe' data-width='95%'><i class='icon icon-sitemap'></i> 细分</a>
+<a href='/zentao/story-assignTo-38180.html?onlybody=yes' class='btn btn-link iframe showinonlybody' ><i class='icon-story-assignTo icon-hand-right'></i> <span class='text'>指派</span></a>
+<a href='/zentao/story-backToDevelope-38180.html?onlybody=yes' class='btn btn-link iframe text-danger' ><i class='icon-story-backToDevelope icon-code'></i> <span class='text'>打回给研发</span></a>
+<a href='/zentao/story-progress-38180.html?onlybody=yes' class='btn btn-link iframe text-danger' ><i class='icon-story-progress icon-edit'></i> <span class='text'>修改进度</span></a>
+<a href='/zentao/story-devdesign-38180.html?onlybody=yes' class='btn btn-link iframe text-danger' ><i class='icon-story-devdesign icon-file-code'></i> <span class='text'>研发详设</span></a>
+<a href='/zentao/story-developeFinish-38180.html?onlybody=yes' class='btn btn-link iframe text-danger' ><i class='icon-story-developeFinish icon-arrow-up'></i> <span class='text'>研发完毕</span></a>
+<a href='/zentao/story-checkaccept-38180.html?onlybody=yes' class='btn btn-link iframe text-danger' ><i class='icon-story-checkaccept icon-check'></i> <span class='text'>代码走查</span></a>
+<a href='/zentao/story-close-38180.html?onlybody=yes' class='btn btn-link iframe showinonlybody' ><i class='icon-story-close icon-off'></i> <span class='text'>关闭</span></a>
+<div class='btn-group dropup'><button type='button' class='btn dropdown-toggle' data-toggle='dropdown'><i class='icon icon-sitemap'></i> 用例 <span class='caret'></span></button><ul class='dropdown-menu' id='createCaseActionMenu'><li><a href='/zentao/testcase-create-38-0-0--0-38180.html?onlybody=yes' data-toggle='modal' data-type='iframe' data-width='95%'>建用例</a>
+</li><li><a href='/zentao/testcase-batchCreate-38-0-0-38180.html?onlybody=yes' data-toggle='modal' data-type='iframe' data-width='95%'>批量建用例</a>
+</li></ul></div><a href='/zentao/task-create-889-38180-0.html' class='btn btn-link showinonlybody' ><i class='icon-task-create icon-plus'></i> <span class='text'>建任务</span></a>
+<div class='divider'></div><a href='/zentao/story-edit-38180.html' class='btn btn-link ' title='编辑' ><i class='icon-common-edit icon-edit'></i></a><a href='/zentao/story-create-38-0-0-38180-889.html?onlybody=yes' class='btn btn-link iframe showinonlybody' title='复制需求' data-width='1050'><i class='icon-common-copy icon-copy'></i></a><a href='/zentao/story-delete-38180.html' class='btn btn-link ' title='删除'  target='hiddenwin'><i class='icon-common-delete icon-trash'></i></a>              </div>
+    </div>
+  </div>
+  <div class="side-col col-4">
+    <div class="cell">
+      <div class='tabs'>
+        <ul class='nav nav-tabs'>
+          <li class='active'><a href='#legendBasicInfo' data-toggle='tab'>基本信息</a></li>
+          <li><a href='#legendLifeTime' data-toggle='tab'>需求的一生</a></li>
+        </ul>
+        <div class='tab-content'>
+          <div class='tab-pane active' id='legendBasicInfo'>
+            <table class="table table-data">
+              <tbody>
+                <tr>
+                  <th>所属产品</th>
+                  <td><a href='/zentao/product-view-38.html' >HopeMap外勤管理平台</a>
+</td>
+                </tr>
+                                <tr>
+                  <th>所属模块</th>
+                                    <td title='/'>/</td>
+                </tr>
+                <tr>
+                  <th>所属计划</th>
+                  <td>
+                                      </td>
+                </tr>
+                <!-- 显示的调整 start-->
+                <tr>
+                  <th>指派给</th>
+                  <td>袁肖 于 2026-03-02 15:55:37</td>
+                </tr>
+                <tr>
+                                    <th style='color:red'>研发组</th>
+                  <td>研发中心/应用研发四部/1组</td>
+                </tr>
+                <tr>
+                  <th style='color:red'>要求完成时间</th>
+                  <td>2026-03-06 00:00:00</td>
+                </tr>
+                <tr>
+                  <th style='color:red'>计划完成时间</th>
+                  <td>0000-00-00 00:00:00</td>
+                </tr>
+                <tr>
+                  <th>需求类型</th>
+                  <td></td>
+                </tr>
+                <tr>
+                  <th>产品设计完成时间</th>
+                  <td>0000-00-00</td>
+                </tr>
+                <!-- 显示的调整 end-->
+                <tr>
+                  <th>需求来源</th>
+                  <td id='source'></td>
+                </tr>
+                <tr>
+                  <th>来源备注</th>
+                  <td></td>
+                </tr>
+                <tr>
+                  <th>当前状态</th>
+                  <td><span class='status-story status-draft'><span class="label label-dot"></span> 草稿</span></td>
+                </tr>
+                <tr>
+                  <th>所处阶段</th>
+                  <td>
+                    已立项                  </td>
+                </tr>
+                <tr>
+                  <th>优先级</th>
+                  <td><span class='label-pri label-pri-3' title='3'>3</span></td>
+                </tr>
+                <tr>
+                  <th>预计工时</th>
+                  <td>0</td>
+                </tr>
+                <tr>
+                  <th>关键词</th>
+                  <td></td>
+                </tr>
+                <tr>
+                  <th>抄送给</th>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class='tab-pane' id='legendLifeTime'>
+                        <table class="table table-data">
+              <tbody>
+                <tr>
+                  <th class='w-70px'>由谁创建</th>
+                  <td>陈荣 于 2026-03-02 15:55:37</td>
+                </tr>
+                <tr>
+                  <th>指派给</th>
+                  <td>袁肖 于 2026-03-02 15:55:37</td>
+                </tr>
+                <tr>
+                  <th>由谁评审</th>
+                  <td> </td>
+                </tr>
+                <tr>
+                  <th>评审时间</th>
+                  <td></td>
+                </tr>
+                <tr>
+                  <th>由谁关闭</th>
+                  <td></td>
+                </tr>
+                <tr>
+                  <th>关闭原因</th>
+                  <td>
+                                      </td>
+                </tr>
+                <tr>
+                  <th>最后修改</th>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class='tabs'>
+        <ul class='nav nav-tabs'>
+                      <li class='active'><a href='#legendProjectAndTask' data-toggle='tab'>项目任务</a></li>
+            <li><a href='#legendRelated' data-toggle='tab'>相关信息</a></li>
+                  </ul>
+        <div class='tab-content'>
+                      <div class='tab-pane active' id='legendProjectAndTask'>
+              <ul class="list-unstyled">
+                <li title='浣江水务股份有限公司GIS系统升级及信创建设项目'><a href='/zentao/project-browse-889.html' class='text-muted'>浣江水务股份有限公司GIS系统升级及信创建设项目</a>
+</li>              </ul>
+            </div>
+                    <div class="tab-pane " id='legendRelated'>
+                        <table class="table table-data">
+              <tbody>
+                                                    <tr>
+                    <th class='text-top w-70px'>相关Bug</th>
+                    <td class='pd-0'>
+                      <ul class='list-unstyled'>
+                                              </ul>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th class='text-top'>相关用例</th>
+                    <td class='pd-0'>
+                      <ul class='list-unstyled'>
+                                              </ul>
+                    </td>
+                  </tr>
+                                <tr>
+                  <th class='text-top w-70px'>相关需求</th>
+                  <td class='pd-0'>
+                    <ul class='list-unstyled'>
+                                          </ul>
+                  </td>
+                </tr>
+                <tr>
+                  <th class='text-top'>细分需求</th>
+                  <td class='pd-0'>
+                    <ul class='list-unstyled'>
+                                          </ul>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="mainActions" class='main-actions'>
+  <nav class='container'></nav></div>
+<script>canCreate = false;</script>
+<script>createStory = "\u63d0\u9700\u6c42";</script>
+<script>productID = 38;</script>
+<script>branch = 0;</script>
+<script>moduleID = 0;</script>
+<script src="/zentao/js/jquery/syntaxhighlighter/scripts/shCore.js" type="text/javascript"></script>
+<script src="/zentao/js/jquery/syntaxhighlighter/scripts/shAutoloader.js" type="text/javascript"></script>
+<link href="/zentao/js/jquery/syntaxhighlighter/styles/shCore.css" rel="stylesheet" type="text/css" />
+<link href="/zentao/js/jquery/syntaxhighlighter/styles/shThemeDefault.css" rel="stylesheet" type="text/css" />
+<script type="text/javascript">
+function path()
+{
+  var args = arguments;
+  var result = [];
+       
+  for(var i = 0; i < args.length; i++) result.push(args[i].replace('@', '/zentao/js/jquery/syntaxhighlighter/scripts/'));
+       
+  return result
+}
+ 
+SyntaxHighlighter.autoloader.apply(null, path(
+  'applescript            @shBrushAppleScript.js',
+  'actionscript3 as3      @shBrushAS3.js',
+  'bash shell             @shBrushBash.js',
+  'coldfusion cf          @shBrushColdFusion.js',
+  'cpp c                  @shBrushCpp.js',
+  'c# c-sharp csharp      @shBrushCSharp.js',
+  'css                    @shBrushCss.js',
+  'delphi pascal          @shBrushDelphi.js',
+  'diff patch pas         @shBrushDiff.js',
+  'erl erlang             @shBrushErlang.js',
+  'groovy                 @shBrushGroovy.js',
+  'java                   @shBrushJava.js',
+  'jfx javafx             @shBrushJavaFX.js',
+  'js jscript javascript  @shBrushJScript.js',
+  'perl pl                @shBrushPerl.js',
+  'php                    @shBrushPhp.js',
+  'text plain             @shBrushPlain.js',
+  'py python              @shBrushPython.js',
+  'ruby rails ror rb      @shBrushRuby.js',
+  'sass scss              @shBrushSass.js',
+  'scala                  @shBrushScala.js',
+  'sql                    @shBrushSql.js',
+  'vb vbnet               @shBrushVb.js',
+  'xml xhtml xslt html    @shBrushXml.js'
+));
+SyntaxHighlighter.defaults['toolbar'] = false;
+SyntaxHighlighter.all();
+</script>
+</div><script>$.initSidebar()</script>
+
+<iframe frameborder='0' name='hiddenwin' id='hiddenwin' scrolling='no' class='debugwin hidden'></iframe>
+
+</main><footer id='footer'>
+  <div class="container">
+    <ul class='breadcrumb'><li><a href='/zentao/my/' >禅道</a>
+</li><li><a href='/zentao/product/' >产品</a>
+</li><li class='active'><a href='/zentao/product-browse-38-0.html' >HopeMap外勤管理平台</a>
+</li><li class='active'>需求</li><li class='active'>需求详情</li></ul>    <div id='poweredBy'>
+      <small class='muted'><a href='http://aiuxstudio.com/' class='link-aiux' target='_blank'>Designed by <strong>艾体验</strong></a></small> &nbsp;
+      <a href='https://www.zentao.net' target='_blank'><i class='icon-zentao'></i> 禅道11.4.1</a> &nbsp;
+      <a href='https://api.zentao.net/goto.php?item=proversion&from=footer' target='_blank' id='proLink' class='text-important'>专业版 <i class='text-danger icon-pro-version'></i></a> &nbsp;           </div>
+  </div>
+</footer>
+<div id="noticeBox"></div>
+<script>
+browserNotice = '你目前使用的浏览器可能无法得到最佳浏览效果，建议使用Chrome、火狐、IE9+、Opera、Safari浏览器。'
+function ajaxIgnoreBrowser(){$.get(createLink('misc', 'ajaxIgnoreBrowser'));}
+$(function(){showBrowserNotice()});
+
+/* Alert get message. */
+$(function()
+{
+    var windowBlur = false;
+    if(window.Notification)
+    {
+        window.onblur  = function(){windowBlur = true;}
+        window.onfocus = function(){windowBlur = false;}
+    }
+    setInterval(function()
+    {
+        $.get(createLink('message', 'ajaxGetMessage', "windowBlur=" + (windowBlur ? '1' : '0')), function(data)
+        {
+            if(!windowBlur)
+            {
+                $('#noticeBox').append(data);
+                adjustNoticePosition();
+            }
+            else
+            {
+                if(data)
+                {
+                    if(typeof data == 'string') data = $.parseJSON(data);
+                    if(typeof data.message == 'string') notifyMessage(data);
+                }
+            }
+        });
+    }, 5 * 60 * 1000);
+})
+
+</script>
+
+<script>startCron()
+</script>
+<script>$(function() 
+{
+    if(canCreate)
+    {
+        link = createLink('story', 'create', 'productID=' + productID + "&branch=" + branch + '&moduleID=' + moduleID);
+        $('#modulemenu ul.nav li.right:first').before("<li class='right'><a href='" + link + "'><i class='icon-story-create icon-plus'></i> " + createStory + "</a></li>");
+    }
+});
+
+</script>
+</body>
+</html>
