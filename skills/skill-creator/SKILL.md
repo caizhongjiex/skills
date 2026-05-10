@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-description: Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, edit, or optimize an existing skill, run evals to test a skill, benchmark skill performance with variance analysis, or optimize a skill's description for better triggering accuracy.
+description: "用于创建新技能、修改和优化现有技能，并衡量 skill 表现。用户想从零创建 skill、编辑或优化现有 skill、运行 eval 测试技能、做带方差分析的性能基准，或优化技能 description 以提升触发准确率时使用。"
 ---
 
 # Skill Creator

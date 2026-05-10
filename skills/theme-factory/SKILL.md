@@ -1,6 +1,6 @@
 ---
 name: theme-factory
-description: Toolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages, etc. There are 10 pre-set themes with colors/fonts that you can apply to any artifact that has been creating, or can generate a new theme on-the-fly.
+description: "用于给各类产物套用主题风格的工具集。这些产物可以是幻灯片、文档、报告、HTML 落地页等。内置 10 套预设主题（颜色和字体），可直接应用到已有产物，也可以按需即时生成新主题。"
 license: Complete terms in LICENSE.txt
 ---
 

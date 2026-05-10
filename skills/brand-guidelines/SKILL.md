@@ -1,6 +1,6 @@
 ---
 name: brand-guidelines
-description: Applies Anthropic's official brand colors and typography to any sort of artifact that may benefit from having Anthropic's look-and-feel. Use it when brand colors or style guidelines, visual formatting, or company design standards apply.
+description: "将 Anthropic 官方品牌配色和字体规范应用到需要统一品牌风格的各类产物上。凡是涉及品牌色、风格指南、视觉格式或公司设计标准时，都应使用此技能。"
 license: Complete terms in LICENSE.txt
 ---
 

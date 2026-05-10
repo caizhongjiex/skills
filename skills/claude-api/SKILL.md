@@ -1,6 +1,6 @@
 ---
 name: claude-api
-description: "Build apps with the Claude API or Anthropic SDK. TRIGGER when: code imports `anthropic`/`@anthropic-ai/sdk`/`claude_agent_sdk`, or user asks to use Claude API, Anthropic SDKs, or Agent SDK. DO NOT TRIGGER when: code imports `openai`/other AI SDK, general programming, or ML/data-science tasks."
+description: "用于基于 Claude API 或 Anthropic SDK 构建应用。当代码导入 `anthropic`、`@anthropic-ai/sdk`、`claude_agent_sdk`，或用户明确要求使用 Claude API、Anthropic SDK、Agent SDK 时触发。若代码导入 `openai` 或其他 AI SDK，或只是普通编程、机器学习/数据科学任务，则不要触发。"
 license: Complete terms in LICENSE.txt
 ---
 

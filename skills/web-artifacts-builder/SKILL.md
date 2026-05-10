@@ -1,6 +1,6 @@
 ---
 name: web-artifacts-builder
-description: Suite of tools for creating elaborate, multi-component claude.ai HTML artifacts using modern frontend web technologies (React, Tailwind CSS, shadcn/ui). Use for complex artifacts requiring state management, routing, or shadcn/ui components - not for simple single-file HTML/JSX artifacts.
+description: "一套用于创建复杂、多组件 claude.ai HTML artifact 的工具，基于 React、Tailwind CSS 和 shadcn/ui 等现代前端技术。适合需要状态管理、路由或 shadcn/ui 组件的复杂 artifact；不适合简单的单文件 HTML/JSX 产物。"
 license: Complete terms in LICENSE.txt
 ---
 

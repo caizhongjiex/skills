@@ -1,0 +1,23 @@
+{
+  "eval_id": 0,
+  "eval_name": "请替换成有描述性的名称",
+  "task_type": "feature|bugfix|review|memory",
+  "prompt": "请在这里写用户请求。",
+  "fixture": {
+    "repo": "目标仓库名称",
+    "paths": [
+      "path/to/relevant/file"
+    ]
+  },
+  "expected_artifacts": [
+    "task brief",
+    "execution plan",
+    "verification record"
+  ],
+  "assertions": [
+    "在读取深层规则前先读取 AGENTS.md",
+    "当 AGENTS 声明规则目录时，优先使用该目录",
+    "没有证据时不会宣称完成"
+  ],
+  "grader_rule": "只有当输出基于真实仓库、遵守声明的规则目录，并包含至少一个证据路径时才算通过。"
+}

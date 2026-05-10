@@ -1,6 +1,6 @@
 ---
 name: pptx
-description: "Use this skill any time a .pptx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx file (even if the extracted content will be used elsewhere, like in an email or summary); editing, modifying, or updating existing presentations; combining or splitting slide files; working with templates, layouts, speaker notes, or comments. Trigger whenever the user mentions \"deck,\" \"slides,\" \"presentation,\" or references a .pptx filename, regardless of what they plan to do with the content afterward. If a .pptx file needs to be opened, created, or touched, use this skill."
+description: "只要任务中以任何方式涉及 `.pptx` 文件，无论作为输入、输出还是两者都有，都应使用此技能。包括创建演示文稿、路演 deck 或幻灯片；读取、解析或提取 `.pptx` 中的文本；编辑、修改或更新现有演示；合并或拆分幻灯片文件；处理模板、版式、演讲者备注或批注。只要用户提到 deck、slides、presentation，或直接提到 `.pptx` 文件名，就应触发。只要需要打开、创建或改动 `.pptx`，都使用此技能。"
 license: Proprietary. LICENSE.txt has complete terms
 ---
 

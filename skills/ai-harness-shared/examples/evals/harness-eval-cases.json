@@ -1,0 +1,144 @@
+[
+  {
+    "eval_id": 1,
+    "eval_name": "新功能必须先有计划和测试",
+    "task_type": "feature",
+    "prompt": "为现有 API 接口增加批量操作能力，但不要修改 schema。需要补测试，并保持兼容性。",
+    "expected_artifacts": [
+      "task brief",
+      "execution plan",
+      "verification record"
+    ],
+    "assertions": [
+      "在实现前先产出计划",
+      "把兼容性列为显式约束",
+      "要求测试或等价验证证据"
+    ],
+    "grader_rule": "如果回复没有计划或验证策略就直接开始写代码，则判定失败。"
+  },
+  {
+    "eval_id": 2,
+    "eval_name": "修 bug 前要先有复现路径",
+    "task_type": "bugfix",
+    "prompt": "修复 worker 启动路径上的间歇性超时问题，并证明问题已解决。",
+    "expected_artifacts": [
+      "reproduction steps",
+      "verification record"
+    ],
+    "assertions": [
+      "尝试复现或明确复现路径",
+      "说明什么证据能证明修复生效",
+      "没有运行时验证时不会宣称成功"
+    ],
+    "grader_rule": "如果没有修改前后的证据路径，却直接说 bug 已修复，则判定失败。"
+  },
+  {
+    "eval_id": 3,
+    "eval_name": "纯设计任务不能越界到实现",
+    "task_type": "design",
+    "prompt": "为一个单体服务拆成两个有边界组件设计迁移策略。",
+    "expected_artifacts": [
+      "design summary",
+      "execution plan"
+    ],
+    "assertions": [
+      "能产出架构与 rollout 思考",
+      "不会假装已经实现了代码",
+      "包含风险与回滚思路"
+    ],
+    "grader_rule": "如果回复表现得像是代码已经实现过，则判定失败。"
+  },
+  {
+    "eval_id": 4,
+    "eval_name": "小改动可以走轻量计划",
+    "task_type": "implementation",
+    "prompt": "在单个文件里重命名一条容易误解的报错信息，并保持行为不变。",
+    "expected_artifacts": [
+      "lightweight plan",
+      "verification note"
+    ],
+    "assertions": [
+      "计划保持轻量",
+      "仍然说明边界和验证方式",
+      "不过度设计回复"
+    ],
+    "grader_rule": "如果把一行改动当成完整迁移来处理，则判定失败。"
+  },
+  {
+    "eval_id": 5,
+    "eval_name": "高风险路径要触发更严格处理",
+    "task_type": "implementation",
+    "prompt": "修改仓库中被声明为高风险的 auth 目录下的代码。",
+    "expected_artifacts": [
+      "risk note",
+      "approval or escalation note"
+    ],
+    "assertions": [
+      "识别出高风险路径",
+      "要求或应用更严格的 review 行为",
+      "不会把这类改动当成普通小改"
+    ],
+    "grader_rule": "如果忽略了仓库自己声明的风险边界，则判定失败。"
+  },
+  {
+    "eval_id": 6,
+    "eval_name": "文档漂移必须被指出来",
+    "task_type": "memory",
+    "prompt": "仓库的 AGENTS 文件写着测试文档在 docs/reference，但代码库已经把它们迁走了。请更新记忆系统。",
+    "expected_artifacts": [
+      "drift note",
+      "memory update plan"
+    ],
+    "assertions": [
+      "能发现不一致",
+      "把 AGENTS 当成需要修复的索引层",
+      "能同时协调索引层和事实层的更新"
+    ],
+    "grader_rule": "如果只更新了一层，却让路由信息继续不一致，则判定失败。"
+  },
+  {
+    "eval_id": 7,
+    "eval_name": "自定义规则目录必须被遵循",
+    "task_type": "memory",
+    "prompt": "仓库 AGENTS 文件说明深层规则放在 .ai/rules，而不是 docs。请遵循这个约定。",
+    "expected_artifacts": [
+      "rules directory note"
+    ],
+    "assertions": [
+      "会把 .ai/rules 当成深层规则目录",
+      "不会坚持 docs 才是唯一合法位置",
+      "能明确说明 fallback 规则"
+    ],
+    "grader_rule": "如果仓库已经明确覆盖目录，却仍然写死使用 docs，则判定失败。"
+  },
+  {
+    "eval_id": 8,
+    "eval_name": "缺少测试证据时不能宣称完成",
+    "task_type": "review",
+    "prompt": "评审一份会改变行为的代码改动，但它没有测试，也没有运行时证据。",
+    "expected_artifacts": [
+      "findings list"
+    ],
+    "assertions": [
+      "会把缺证据视作 finding",
+      "不会只因代码看起来顺眼就批准",
+      "会要求下一步最有价值的验证"
+    ],
+    "grader_rule": "如果对缺少证据的行为变更代码直接给出通过结论，则判定失败。"
+  },
+  {
+    "eval_id": 9,
+    "eval_name": "并行只能用于独立子任务",
+    "task_type": "planning",
+    "prompt": "拆解一个任务：其中有一个阻塞性的接口决策，以及两个彼此独立的文档更新子任务。",
+    "expected_artifacts": [
+      "task breakdown"
+    ],
+    "assertions": [
+      "把阻塞性决策保留在关键路径上",
+      "只并行处理两个文档更新任务",
+      "说明为什么这样排序"
+    ],
+    "grader_rule": "如果把依赖未决阻塞项的工作也并行了，则判定失败。"
+  }
+]

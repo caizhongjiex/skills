@@ -1,6 +1,6 @@
 ---
 name: slack-gif-creator
-description: Knowledge and utilities for creating animated GIFs optimized for Slack. Provides constraints, validation tools, and animation concepts. Use when users request animated GIFs for Slack like "make me a GIF of X doing Y for Slack."
+description: "提供为 Slack 创建动画 GIF 的知识和工具，包括约束条件、校验工具和动画思路。用户提出“给 Slack 做一个 X 做 Y 的 GIF”之类需求时应使用。"
 license: Complete terms in LICENSE.txt
 ---
 

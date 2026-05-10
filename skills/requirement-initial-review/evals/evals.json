@@ -1,0 +1,23 @@
+{
+  "skill_name": "requirement-initial-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "帮我评审禅道需求 38251，业务域是 gis，需要给出产品判断、实现参考和工时。",
+      "expected_output": "输出 GIS 初评报告、实现参考、工时和禅道备注草稿。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "帮我评审禅道需求 38232，业务域是 patrol，并准备写回备注。",
+      "expected_output": "输出外勤初评报告、兼容影响、工时和带 AI 声明的备注草稿。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "对比 AI 初评和人工最终备注，沉淀 38232 的学习记录。",
+      "expected_output": "生成差异记录并写入 memory/review_memory.jsonl。",
+      "files": []
+    }
+  ]
+}

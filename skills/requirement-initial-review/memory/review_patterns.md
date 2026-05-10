@@ -1,0 +1,8 @@
+- GIS 展示类需求，先判断是否已有产品功能需迁移到项目仓库。
+- 外勤规则类需求，必须显式检查产品版本、项目版本、兼容影响。
+- 外部接口依赖未确认时，不能直接给“确认通过”。
+- 禅道评审默认复用已验证登录链路：`http://114.215.149.146:81/zentao/user-login.html` -> `story-view-{id}.html`，不要每次重新探测地址。
+- Outline 评审默认复用已验证登录链路：`http://192.168.10.38:13000/auth/oidc` 建立登录态后，再调用 `/api/documents.search`，不要先做匿名 API 探测。
+- GIS 需求若能识别出功能名，先到 `/Users/xiaoshi/Documents/code/WebGIS` 检索前端菜单配置；找到菜单后，以菜单入口继续追踪路由、页面组件、接口和专题分析代码，再做综合结论。
+- “分类统计”类需求，默认先检查 WebGIS 中对应菜单入口、筛选面板、统计结果展示和数量限制逻辑，不要只看需求原文。
+- 评审生成的 report、remark、summary 临时文件默认落到 `/Users/xiaoshi/Documents/code/AI/requirement-review`，不要再写到 `/tmp`；如需特殊目录，再显式传 `--output-dir`。

@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-description: Create distinctive, production-grade frontend interfaces with high design quality. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics.
+description: "创建具有鲜明风格、可直接生产使用的高质量前端界面。用户要构建网页组件、页面、artifact、海报或应用时使用，例如网站、落地页、仪表盘、React 组件、HTML/CSS 布局，或任何 Web UI 的美化与样式设计。输出应避免通用的 AI 味审美，保持创意和完成度。"
 license: Complete terms in LICENSE.txt
 ---
 

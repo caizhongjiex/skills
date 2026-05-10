@@ -1,6 +1,6 @@
 ---
 name: doc-coauthoring
-description: Guide users through a structured workflow for co-authoring documentation. Use when user wants to write documentation, proposals, technical specs, decision docs, or similar structured content. This workflow helps users efficiently transfer context, refine content through iteration, and verify the doc works for readers. Trigger when user mentions writing docs, creating proposals, drafting specs, or similar documentation tasks.
+description: "引导用户按结构化流程共同编写文档。用户想写文档、提案、技术规格、决策记录或类似结构化内容时使用。该流程能帮助用户高效传递上下文、迭代打磨内容，并验证文档对读者是否清晰有效。"
 ---
 
 # Doc Co-Authoring Workflow
