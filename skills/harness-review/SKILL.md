@@ -1,6 +1,6 @@
 ---
 name: harness-review
-description: 像 harness 质量闸门一样审查计划、diff 和任务范围。只要用户要你做 review、判断方案是否安全、指出回归风险，或给出基于代码和证据的 findings-first 结论，就应使用这个技能。最适合用于代码评审、方案评审和实现后的范围审查。
+description: 对计划、diff、证据和任务范围做 findings-first review。用户要求 review、安全判断、回归风险、证据缺口、范围审查或基于 AGENTS 的质量闸门时使用；默认不改代码。
 ---
 
 # Harness 评审
@@ -53,6 +53,8 @@ description: 像 harness 质量闸门一样审查计划、diff 和任务范围�
 4. findings 优先，按严重程度排序。
 5. 如果没有 findings，要明确说明，并补充 residual risk。
 
+评审默认不修改代码。只有用户明确要求修复 findings 时，才进入实现阶段。
+
 ## Findings 标准
 
 高质量 findings 应该：
@@ -60,7 +62,11 @@ description: 像 harness 质量闸门一样审查计划、diff 和任务范围�
 - 具体
 - 可执行
 - 基于真实仓库或 diff
+- 尽量引用文件和行号
+- 有严重级别
 - 对应到用户可见或系统可见的风险
+
+缺证据、偏离计划、范围扩大、破坏仓库规则或隐藏接口变化，都可以作为 finding。
 
 优先级顺序：
 

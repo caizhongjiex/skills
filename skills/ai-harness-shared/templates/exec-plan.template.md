@@ -13,6 +13,11 @@
 - In scope:
 - Out of scope:
 
+## Acceptance Criteria
+
+- Criterion 1:
+- Criterion 2:
+
 ## Context
 
 - Relevant files:
@@ -30,6 +35,15 @@
 2. Step two
 3. Step three
 
+## Worktree Safety
+
+- 需要先检查哪些文件是否已有用户改动？
+- 哪些文件或命令不能被回滚、覆盖或格式化？
+
+## Plan Drift Handling
+
+- 如果实现需要改接口、schema、架构或扩大范围，应暂停并如何更新计划？
+
 ## Risks
 
 - Risk:
@@ -39,6 +53,7 @@
 ## Verification
 
 - Commands to run:
+- Expected results:
 - Manual checks:
 - Evidence artifacts to collect:
 

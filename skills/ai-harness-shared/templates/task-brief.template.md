@@ -4,6 +4,10 @@
 
 用一两句话描述你想要的最终结果。
 
+## Plan Only?
+
+- 是否只允许分析和出方案？
+
 ## Context
 
 - Relevant files or directories:
@@ -13,8 +17,14 @@
 ## Boundaries
 
 - Must not change:
+- Out of scope:
 - Risky areas:
 - Standards to follow:
+
+## Assumptions
+
+- Assumption 1
+- Assumption 2
 
 ## Acceptance
 

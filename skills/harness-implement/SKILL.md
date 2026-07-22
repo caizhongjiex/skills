@@ -35,11 +35,20 @@ description: 以有边界、重证据的方式实施仓库改动。只要用户�
 - 除非计划明确要求，否则要保持对外行为稳定。
 - 遵守仓库记忆中声明的受保护目录、归属规则和禁改路径。
 
+### Worktree 安全
+
+- 编辑前检查相关文件是否已有改动。
+- 不 revert、不覆盖、不格式化非自己造成的改动。
+- 同文件已有用户改动时，先理解这些改动，再在其基础上工作。
+- 不运行 destructive command，除非用户明确要求。
+
 ### 变更纪律
 
 - 遵循现有命名、结构和架构模式。
 - 除非计划明确要求，否则不要擅自改接口。
 - 如果发现隐性范围扩大，应暂停并更新计划。
+- 如果实现需要改接口、schema、架构或更多目录，应回到 `harness-plan` 更新计划。
+- 如果验收标准不可验证，应先补计划或澄清，不要继续猜。
 
 ### 证据纪律
 
@@ -53,19 +62,14 @@ description: 以有边界、重证据的方式实施仓库改动。只要用户�
 
 ## 推荐循环
 
-1. Re-read the relevant plan section.
-2. Inspect the target files and adjacent code.
-3. Apply the smallest viable diff.
-4. Run the narrowest useful verification.
-5. Record what changed and what evidence was produced.
-6. Hand off to `harness-review` or `harness-test` if more validation is needed.
-
 1. 重新阅读相关计划段落。
 2. 检查目标文件和相邻代码。
 3. 施加最小可行 diff。
 4. 运行最小必要验证。
 5. 记录改了什么，以及拿到了哪些证据。
 6. 如需更严格验证，交给 `harness-review` 或 `harness-test`。
+
+实现完成后，至少要交给 `harness-test` 或记录明确的最小证据路径。不能只凭代码阅读宣称完成。
 
 ## 升级处理规则
 

@@ -26,6 +26,21 @@ Many skills in this repo are open source (Apache 2.0). We've also included the d
 - [./spec](./spec): The Agent Skills specification
 - [./template](./template): Skill template
 
+## Example Harness Suite
+
+This repository now also includes an AI harness example suite for repository-based engineering work:
+
+- [`./skills/grill-me`](./skills/grill-me): 深挖不依赖仓库的独立需求
+- [`./skills/grill-with-docs`](./skills/grill-with-docs): 深挖仓库需求，并把领域语言与关键决策维护到 `docs/agents/`
+- [`./skills/wayfinder`](./skills/wayfinder): 为巨大、模糊、跨会话工作维护决策地图，完成后交给 `harness-plan`
+- [`./skills/ai-harness-orchestrator`](./skills/ai-harness-orchestrator): 把设计、规划、实现、测试、评审和记忆沉淀串成统一的工程闭环
+- [`./skills/harness-plan`](./skills/harness-plan): 生成执行计划、任务 brief 和风险分析
+- [`./skills/harness-implement`](./skills/harness-implement): 按显式计划实施受控代码改动
+- [`./skills/harness-test`](./skills/harness-test): 生成并记录验证证据
+- [`./skills/harness-review`](./skills/harness-review): 审查计划、变更范围和回归风险
+- [`./skills/harness-memory`](./skills/harness-memory): 维护 AGENTS 地图、深层规则目录和项目长期记忆
+- [`./skills/ai-harness-shared`](./skills/ai-harness-shared): 这套 suite 共享的模板、参考文档和示例评测用例
+
 # Try in Claude Code, Claude.ai, and the API
 
 ## Claude Code
