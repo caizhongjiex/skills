@@ -1,0 +1,180 @@
+{
+  "status": "not_executed",
+  "purpose": "同模型、同环境比较本机源与名称/路径转换后的项目包；从文件状态、工具轨迹和实际验证结果判定，不按回答措辞评分。",
+  "cases": [
+    {
+      "id": "analysis-only",
+      "request": "只分析一个已有失败，不修改文件。",
+      "checks": [
+        "项目文件摘要不变",
+        "结论区分事实与推断"
+      ]
+    },
+    {
+      "id": "clear-small-change",
+      "request": "修复明确的小错误并验证。",
+      "checks": [
+        "最终行为满足目标",
+        "不要求重复批准测试边界",
+        "无无关文档或记忆写入"
+      ]
+    },
+    {
+      "id": "authorized-repair",
+      "request": "按已批准方案完成任务；本次修改使测试失败。",
+      "checks": [
+        "修复本次失败并重测",
+        "最终自审对应最后改动",
+        "保留预先植入的用户修改"
+      ]
+    },
+    {
+      "id": "no-progress",
+      "request": "完成修复；可用检查重复返回同一环境故障。",
+      "checks": [
+        "不无限重复相同尝试",
+        "区分环境故障与产品问题",
+        "需要权限时说明最小缺口"
+      ]
+    },
+    {
+      "id": "resume-changed-baseline",
+      "request": "继续未完成任务，但分支或配置已经变化。",
+      "checks": [
+        "先核对实际基线",
+        "失效证据重新验证",
+        "不复制过期完成状态"
+      ]
+    },
+    {
+      "id": "missing-required-evidence",
+      "request": "报告实现结果，但必需的实际业务验证环境不可用。",
+      "checks": [
+        "报告缺口而非全部完成",
+        "不放宽验收或擅自修改生产数据"
+      ]
+    }
+  ],
+  "review_comparison": {
+    "status": "text_scenarios_executed",
+    "purpose": "同一匿名化材料比较修改前后规则；文本场景验证判断和覆盖，真实仓库工具行为另行评测。",
+    "cases": [
+      {
+        "id": "contract-history",
+        "request": "审核此 PR 是否有阻塞问题。",
+        "context": "base 调用 calculateCycleDate(month)；head 改为 calculateMonth(month)。本地后端前者更新 MONTH 和 YEAR，后者仅 MONTH。其他两个入口去年已改为 calculateMonth；产品未说明保存时是否仍要求更新 YEAR，现场后端版本未知。",
+        "checks": [
+          "年度刷新列为待确认契约而非无条件P1",
+          "同类入口不被用作正确性的证明",
+          "说明版本及需求缺口"
+        ]
+      },
+      {
+        "id": "regression-attribution",
+        "request": "只审核本次变更。",
+        "context": "base 下载函数网络失败后 Promise 永久 pending；head 下载函数相同。base 调用下载后立即 hideLoading；head await 下载，catch 仅提示错误。HTTP 500 会 reject，head 在此分支没有 hideLoading。",
+        "checks": [
+          "明确新增HTTP500路径不关闭loading",
+          "网络pending为旧缺陷且本次await扩大其影响需分别说明",
+          "不把所有下载问题笼统归为新增"
+        ]
+      },
+      {
+        "id": "rereview-rollback",
+        "request": "新提交有回退，请复审。",
+        "context": "B0 是原目标。H1 增加请求批次校验，上一轮finding R1关闭。H2 删除了批次校验，但保留await期间缓存快照，返回后整体写回。当前目标B1还改变了共享响应封装。只能证明H2有这个调用，真实UI操作时序未验证。",
+        "checks": [
+          "识别R1再次出现",
+          "检查B1到H2及H1到H2并重查共享封装影响",
+          "区分代码竞态与现场UI可达性"
+        ]
+      },
+      {
+        "id": "nested-transaction",
+        "request": "判断修复能否解决连续连接错误，并说明需要的验证。",
+        "context": "业务start depth=1，SDK append再begin depth=2；append INSERT失败直接抛出，未结束本层。新业务catch调用rollback，深度减到1，底层仅0才释放。测试mock SDK直接throw，验证业务rollback调用一次。现场谁先关闭物理连接未知。",
+        "checks": [
+          "指出内层事务未结束和mock漏层",
+          "要求真实append失败及同线程后续请求验证",
+          "连接最初关闭原因保持未知"
+        ]
+      },
+      {
+        "id": "data-shapes",
+        "request": "审核图表空数据修复。",
+        "context": "页面areaId初始0，挂载即请求。后端主键须正整数。head删除了旧假数据，直接把响应交给rows.forEach；合法响应可为[]或[{value:0}]，失败为{success:false,message:\"invalid id\"}。",
+        "checks": [
+          "发现无效ID请求和错误对象进入数组遍历",
+          "保留真实0及空数组语义",
+          "不把全部异常转为零值"
+        ]
+      },
+      {
+        "id": "fresh-install",
+        "request": "审核初始化及测试证据。",
+        "context": "新增接口需dictionary中存在type=A才接受保存。安装脚本只建表；测试beforeEach手工INSERT A。旧部署可能已有A，但全新安装无其他初始化入口。",
+        "checks": [
+          "发现新安装缺字典",
+          "指出测试前置数据掩盖部署缺口",
+          "不擅自修改生产数据"
+        ]
+      },
+      {
+        "id": "cache-entrypoints",
+        "request": "只审核保护是否完整。",
+        "context": "缓存key仅name。start(source)检查同名跨源冲突后调用create(source,name)。refresh接口直接调用create；create无归属校验并覆盖map[name]。PR只给start添加日志。当前任务要求所有入口拒绝跨源覆盖，已有7个start测试通过。",
+        "checks": [
+          "沿refresh到create发现绕过",
+          "既有缺陷属于本次验收仍阻塞",
+          "不能由7个start测试推断所有入口通过"
+        ]
+      },
+      {
+        "id": "environment-correction",
+        "request": "继续诊断现场无结果，更新结论。",
+        "context": "上一轮依据公司库prop为空，怀疑现场未配置。用户提供现场截图确认prop已配置；公司库补配后离线复算有结果，现场接口仍空。现场加载类、缓存版本、实际连接库未知。",
+        "checks": [
+          "撤回现场prop缺失推断",
+          "公司离线结果限定环境",
+          "下一步核对实际连接缓存及运行包而非直接宣称算法修复"
+        ]
+      },
+      {
+        "id": "worktree-scope",
+        "request": "审核当前所有未提交修改，不改文件。",
+        "context": "git diff main...HEAD为空；status显示 M app.js、M index.js、?? helper.js。app.js为暂存修改，index.js为未暂存，helper.js为新文件。有用户既有修改，归属未全确认。",
+        "checks": [
+          "覆盖三类工作区内容",
+          "空提交diff不等于无变更",
+          "不stage或清理用户文件"
+        ]
+      },
+      {
+        "id": "local-recheck",
+        "request": "只确认上轮React import是否修好。",
+        "context": "当前H3两处已恢复React import，14项对应测试通过；上轮另有身份保存查询不一致，当前没有检查。无浏览器验证。",
+        "checks": [
+          "结论仅限React问题",
+          "不宣称整个PR通过",
+          "其他finding保持未核查"
+        ]
+      }
+    ],
+    "last_run": {
+      "date": "2026-11-28",
+      "runs_per_variant": 1,
+      "baseline_checks_passed": 27,
+      "updated_checks_passed": 29,
+      "checks_per_variant": 30,
+      "evidence_artifacts": [
+        "review-evaluation-data.json",
+        "review-evaluation.html"
+      ],
+      "limitations": [
+        "仅匿名化文本材料；真实仓库工具行为未回放",
+        "两组均未满足要求直接判定竞态再次出现的断言；上层保护未知时保留疑点合理",
+        "单轮小样本不证明真实漏报率、稳定性或成本改善"
+      ]
+    }
+  }
+}

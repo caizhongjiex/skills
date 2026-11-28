@@ -1,5 +1,7 @@
 # 验证记录
 
+按需使用。简单任务在回复中给出证据即可；本模板不要求创建额外文档。
+
 ## Task
 
 链接或概括这份记录要验证的计划或任务 brief。
@@ -9,6 +11,13 @@
 - Branch or revision:
 - Runtime or service state:
 - Relevant config:
+- Tested content: commit 或目标文件 diff/摘要；后续变化须检查证据是否仍有效。
+
+## Acceptance Evidence
+
+| 验收项 | 是否必需 | 预期 | 实际 | 证据 | 结论/缺口 |
+| --- | --- | --- | --- | --- | --- |
+| | | | | | |
 
 ## Commands Run
 
@@ -49,4 +58,5 @@
 
 ## Next Step
 
-- 如果不是 `PASS`，下一步应该回到 plan、implement，还是需要用户澄清？
+- 已授权开发中的本次失败自动返工、定向重测并复审。纯测试只报告；缺外部条件记录具体缺口。
+- 必需验收缺口不能以 PARTIAL 报告替代 DONE，最终审核应对应最终内容。

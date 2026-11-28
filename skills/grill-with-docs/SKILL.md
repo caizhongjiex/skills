@@ -1,9 +1,12 @@
 ---
 name: grill-with-docs
-description: A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go.
-disable-model-invocation: true
+description: 显式确认后澄清仓库领域概念与持久决策，按需记录词汇和 ADR。
 ---
 
-Run a `grilling` session, using the `domain-modeling` skill.
+# 仓库需求澄清
 
-Maintain durable outputs under `docs/agents/`: domain language in `CONTEXT.md` (or `CONTEXT-MAP.md` plus `contexts/` for a multi-context repo) and qualifying decisions in `adr/`. Create the directory and files lazily as terms and decisions are actually resolved; do not use them as a scratch transcript.
+读取相关代码、有效项目规则及已有领域文档；事实自行核实，关键产品和架构取舍与用户确认。用具体场景检验含糊术语、例外和边界，不强制固定问题数量。
+
+确认有持久价值后才创建文档：`docs/agents/CONTEXT.md` 保存术语定义，不作实现说明；多领域项目沿用 `CONTEXT-MAP.md` 和 `contexts/`。重要且难逆转、有真实备选方案的决定写入 `docs/agents/adr/`，记录背景、决定、备选与后果。不要保存对话流水账。
+
+承接已有目录规范，不覆盖用户内容。形成清晰目标与决定后交给 `harness-plan`；澄清不授权业务实现。只有用户明确要求输出这些文档或确认本流程后才写。

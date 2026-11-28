@@ -1,5 +1,7 @@
 # 执行计划
 
+按任务选用必要字段，小任务可在回复中说明，不必创建本文件。
+
 ## Goal
 
 任务完成时，应该产出什么结果？
@@ -12,11 +14,13 @@
 
 - In scope:
 - Out of scope:
+- Existing authorization:
 
 ## Acceptance Criteria
 
-- Criterion 1:
-- Criterion 2:
+| 必需验收项 | 预期结果 | 验证方式 |
+| --- | --- | --- |
+| | | |
 
 ## Context
 
@@ -42,7 +46,7 @@
 
 ## Plan Drift Handling
 
-- 如果实现需要改接口、schema、架构或扩大范围，应暂停并如何更新计划？
+- 原计划外的关键变化如何重新规划？仅缺新增授权或关键决定时询问。
 
 ## Risks
 
@@ -52,6 +56,7 @@
 
 ## Verification
 
+- Environment readiness / missing dependencies:
 - Commands to run:
 - Expected results:
 - Manual checks:
@@ -61,6 +66,7 @@
 
 - 如果变更失败，需要回退、禁用或重新检查什么
 
-## Memory Follow-Up
+## Optional Project Knowledge / Resume
 
-- 这次任务结束后，`AGENTS.md` 或深层规则目录是否需要补充更新？
+- 仅在有长期价值时记录项目知识；必要文档在实施中更新并一起审核。
+- 跨会话任务按需记录基线、授权、有效证据和未决项，恢复先检查变化。

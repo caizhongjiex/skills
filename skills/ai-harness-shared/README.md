@@ -6,6 +6,7 @@
 
 - `references/`
   - 稳定原则和状态机说明
+  - `review-checks.md`：审核、诊断与验证按风险选用的专项检查及问题复核要求
 - `templates/`
   - 可复用的 Markdown 和 JSON 模板，包括计划、brief、验证记录和 AGENTS 地图
 - `examples/evals/`
@@ -23,3 +24,5 @@
 ## 最重要的一条规则
 
 默认深层规则目录是 `docs/`，但如果目标仓库的 `AGENTS.md` 明确声明了其他位置，harness 必须遵循该仓库的声明，不能强行写死成 `docs/`。
+
+通用技能的项目分发版由 [单源构建工具](../../workflow-package/README.md) 生成，仅转换名称与相对路径；不要在分发包里维护第二份技能正文。示例和模板按需使用，不是任务的必经阶段。

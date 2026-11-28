@@ -1,7 +1,10 @@
 ---
 name: grill-me
-description: A relentless interview to sharpen a plan or design.
-disable-model-invocation: true
+description: 显式确认后梳理独立想法、方案或关键取舍，不自动进入实施。
 ---
 
-Run a `/grilling` session.
+# 独立想法澄清
+
+先明确想解决的问题、成功条件和边界。能查明的事实自行查明；只对会改变结果的关键决定提问，给出建议和取舍，等待用户回答，不代替用户作答。
+
+按依赖关系逐步收敛，避免为了访谈而穷举问题。方向明确时总结已确认决定、待决项和验收条件，交给 `harness-plan`。访谈不隐含实施或写文件授权。
