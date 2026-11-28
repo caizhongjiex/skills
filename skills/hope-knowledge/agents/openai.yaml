@@ -1,0 +1,4 @@
+interface:
+  display_name: "众智鸿图知识库"
+  short_description: "按显式单路或默认双路检索公司知识"
+  default_prompt: "使用 $hope-knowledge 先读取《AI索引知识库》控制面；显式私有来源走 HWS，显式钉钉来源走 DWS，无来源关键词时执行 DWS + HWS 双路召回。"
