@@ -1,0 +1,13 @@
+{
+  "source": "本地 stop-slop-zh",
+  "files": {
+    "rules.md": "ba015cd97f2a72c55973f3eea1272950699e2b802c7d0d5aecb6262d47297a21",
+    "LICENSE": "a7fc8d50bf21425c8aebce6b0c27be0c33b56d36fbbce19d3228191163d5c117",
+    "tests/hc3/README.md": "be5d3d7cf47c828e31936d2a6bfdcd23e8cfca8dba4c7f7c1fd7f3f65aa8e564",
+    "references/examples.md": "33697cef92382d61695bcb5fd05101a0e6ac1f5df41ed2189456a7bb65210efd",
+    "references/phrases.md": "bc6d40fe6ea9d94dfdd713eff91a9487cb83dc28e63a46c62b711988e32f9d92",
+    "references/punctuation.md": "fcfb419dcb0edc8cea11f89d85fc3304e905afde62a4109c35645708a868c940",
+    "references/semantic.md": "15949d2c1dd3c2efc3d4a9d7f94e569d0c43c41702d7b4efe36f52bfba831603",
+    "references/structures.md": "a111d20c3245072cdb5907f3d28e3b2b53c5d9d8bdfd611e3579b6ac4a78c8e0"
+  }
+}
