@@ -3,7 +3,7 @@
 
 Uses only Python 3 standard library. Compatible with Windows, macOS, and Linux.
 Validates:
-  1. Presence of required exactly 8 Chinese-named knowledge documents.
+  1. Coverage hints for ten evidence-based knowledge documents.
   2. Validity of all relative Markdown links (including UTF-8/URL-encoded names).
   3. Absence of leaked local machine absolute paths, secrets/tokens, and private IPs.
 """
@@ -34,7 +34,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 REQUIRED_COMMON = []
 
-REQUIRED_BLOCKS_2_TO_8 = [
+OTHER_REQUIRED_BLOCKS = [
     "02-产品边界说明.md",
     "03-开放接口文档.md",
     "04-功能清单.md",
@@ -42,6 +42,8 @@ REQUIRED_BLOCKS_2_TO_8 = [
     "06-部署手册.md",
     "07-配置说明.md",
     "08-版本更新说明.md",
+    "11-国产化支持清单.md",
+    "12-工程组件说明.md",
 ]
 
 BLOCK_1_FILE = "01-详细设计文档.md"
@@ -81,7 +83,7 @@ def placeholder(value):
             or value in {'null', 'None', 'true', 'false', 'REDACTED', '***', '****'})
 
 
-ASSIGNMENT_RE = re.compile(r'(?i)(?:[\w.-]*(?:password|passwd|secret|token|api[_-]?key))["\']?\s*[:=]\s*(["\'][^"\']*["\']|[^\s,;]+)')
+ASSIGNMENT_RE = re.compile(r'(?i)(?:password|passwd|secret|token|api[_-]?key)["\']?\s*[:=]\s*(["\'][^"\']*["\']|[^\s,;]+)')
 AUTH_HEADER_RE = re.compile(r'(?i)authorization["\']?\s*[:=]\s*["\']?(?:bearer|basic)\s+([^\s"\']+)')
 CREDENTIAL_URL_RE = re.compile(r'\b[a-z][a-z0-9+.-]*://[^\s/:]+:([^\s@]+)@', re.I)
 INTERNAL_HOST_RE = re.compile(r'\b[\w.-]+\.(?:internal|local|corp|lan)\b', re.I)
@@ -137,6 +139,27 @@ def table_rows(navigation):
             header = cells
             continue
         yield dict(zip(header, cells)), cells
+
+
+SUPPORT_PRODUCTS = {
+    "数据库": ("PG", "人大金仓", "海量", "达梦", "HopeDB", "Oracle", "SQLServer"),
+    "中间件": ("东方通", "宝兰德", "普元"),
+}
+
+
+def check_support(content, filename, error):
+    required = {(kind, name) for kind, names in SUPPORT_PRODUCTS.items() for name in names}
+    for row, _ in table_rows(re.sub(r"(?ms)^ *```.*?^ *```.*?$", "", prose(content))):
+        if "产品" not in row:
+            continue
+        pair = (row.get("类别"), row["产品"])
+        required.discard(pair)
+        version = row.get("支持版本", "")
+        if (not version or version in {"-", "—"} or not row.get("适用模块与条件")
+                or row.get("支持状态") not in {"已验证", "声明支持", "不支持", "待确认"}):
+            error("invalid_support_row", filename, row["产品"] + " 缺少版本、有效状态或适用条件")
+    for kind, name in sorted(required):
+        error("missing_support_product", filename, f"缺少{kind} {name}")
 
 
 def identifiers(value, pattern):
@@ -312,7 +335,7 @@ def quality_warnings(content, navigation, filename):
         yield "missing_recommended_diagram", "详细设计文档篇幅较大但缺少 Mermaid 结构图/时序图/ER 图，建议按图示规范补充"
     if filename == "06-部署手册.md" and len(doc_body) >= 1500 and valid_mermaid == 0 and "不适用" not in doc_body:
         yield "missing_recommended_diagram", "部署手册篇幅较大但缺少部署架构与网络拓扑 Mermaid 图，建议按图示规范补充"
-    if filename in {BLOCK_1_FILE, "04-功能清单.md", "07-配置说明.md"} and len(doc_body.encode('utf-8')) > 15 * 1024:
+    if filename in {BLOCK_1_FILE, "04-功能清单.md", "07-配置说明.md", "12-工程组件说明.md"} and len(doc_body.encode('utf-8')) > 15 * 1024:
         if not has_quick_index(navigation):
             yield "missing_toc_index", f"{filename} 篇幅较大，建议在开头补充“快速索引”锚点表，便于按需分段跳读"
 
@@ -532,7 +555,179 @@ def editorial_issues(navigation, filename):
             yield 'readme_file_versions', '版本正文按工程归并，不输出 README 文件或模块版本表'
 
 
-def audit_directory(output_dir: Path, project_root=None, state_file=None) -> Dict:
+def check_feature_facts(path, documents, notices):
+    """Check frozen phrases in the owning 01 section, never across features."""
+    def gap(kind, detail):
+        notices.append({"type": kind, "file": BLOCK_1_FILE, "detail": detail})
+
+    records = json.loads(path.read_text(encoding="utf-8-sig"))["features"]
+    if not isinstance(records, dict) or not records:
+        raise ValueError("features")
+    design = documents.get(BLOCK_1_FILE, "")
+    sections = {}
+    current = None
+    for line in design.splitlines():
+        if re.match(r"^#{1,4}\s", line):
+            current = None
+            heading = re.match(r"^####\s+(\S+)\s+\S", line)
+            if heading and FEATURE_ID_RE.fullmatch(heading[1]):
+                current = heading[1]
+                if current in sections:
+                    gap("duplicate_feature_section", current + " 实现章节重复")
+                sections[current] = []
+        elif current and not line.startswith("#"):
+            sections[current].append(line.replace("`", ""))
+    inventory = {fid for name, doc in documents.items() if name.startswith("04-")
+                 for ids, *_ in trace_rows(doc) for fid in ids}
+    for fid in sorted((inventory | set(sections)) - records.keys()):
+        gap("feature_not_reviewed", fid + " 未纳入功能复核")
+    allowed_traits = {"interaction", "calculation", "special", "permission", "lifecycle"}
+    allowed_groups = allowed_traits | {"behavior", "initialization", "other"}
+    for fid, item in records.items():
+        if not FEATURE_ID_RE.fullmatch(fid) or not isinstance(item, dict):
+            raise ValueError("feature")
+        level = item["level"]
+        if level not in ("L1", "L2", "L3"):
+            raise ValueError("level")
+        if fid not in inventory:
+            gap("feature_index_gap", fid + " 缺少 04 功能索引")
+        if fid not in sections:
+            gap("feature_section_gap", fid + " 缺少 01 实现章节")
+        required = {"behavior"}
+        if level in ("L2", "L3"):
+            required.add("interaction")
+        if level == "L3":
+            required.add("initialization")
+        traits = item["traits"]
+        if not isinstance(traits, list) or not set(traits) <= allowed_traits:
+            raise ValueError("traits")
+        facts = item["facts"]
+        if not isinstance(facts, dict) or not set(facts) <= allowed_groups:
+            raise ValueError("facts")
+        for key in sorted(required | set(traits) | facts.keys()):
+            phrases = facts.get(key, [])
+            if not isinstance(phrases, list) or not all(isinstance(p, str) and p.replace("`", "").strip() for p in phrases):
+                raise ValueError("phrases")
+            if not phrases:
+                gap("feature_depth_gap", f"{fid} 缺少 {key} 事实")
+            for i, phrase in enumerate(phrases, 1):
+                if not any(phrase.strip().replace("`", "") in line for line in sections.get(fid, [])):
+                    gap("feature_fact_gap", f"{fid} {key} 第 {i} 条未匹配，请核对原意")
+
+
+def component_review(scan_file, documents, output_dir):
+    """Cross-check runtime names only. Never treat previous prose as source evidence."""
+    rows = json.loads(Path(scan_file).read_text(encoding="utf-8-sig"))["pre_extraction_hints"]["runtime_components"]
+    if not isinstance(rows, list):
+        raise ValueError("runtime_components")
+    name = "12-工程组件说明.md"
+    others = {key: text for key, text in documents.items() if key.startswith(("01-", "03-", "04-"))}
+    for path in output_dir.glob("09-*.md"):
+        if path.is_file() and not path.is_symlink():
+            others[path.name] = prose(path.read_text(encoding="utf-8-sig"))
+    member = re.compile(r"(?<![\w$])([a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*)(?![\w$])")
+    # Include overlapping names in chains such as $.ecity.mapWnd.popup.show.
+    def members(text):
+        text = text.replace("?.", ".").replace("getMapWindow()", "mapWnd")
+        return {m[1] for m in re.finditer("(?=" + member.pattern + ")", text)}
+    cited = {key: members(text) for key, text in others.items()}
+    documented = members(documents.get(name, ""))
+    gaps = []
+    source_names = set()
+    for row in rows:
+        symbol = row["name"]
+        source_names.add(symbol)
+        if not member.fullmatch(symbol):
+            raise ValueError("member")
+        refs = sorted(key[:2] for key, names in cited.items() if symbol in names)
+        if symbol in documented:
+            continue
+        mounted = any(item["kind"] == "instance" or item.get("implementation")
+                      for item in row["registrations"])
+        if refs or mounted or row["usage_count"] >= 5:
+            gaps.append({"type": "runtime_component_gap", "file": name,
+                         "detail": f"{symbol} 未匹配，访问文件 {row['usage_count']} 个，关联文档 " +
+                                   ("、".join(refs) if refs else "无")})
+    for symbol in sorted(set().union(*cited.values()) - documented - source_names):
+        if symbol != "ecity.mapWnd" and symbol.startswith(("mapWnd.", "mapObj.", "ecity.", "window.__")):
+            gaps.append({"type": "runtime_reference_gap", "file": name,
+                         "detail": symbol + " 仅在既有知识中命中，请核实版本和源码"})
+    return gaps
+
+
+def review_documents(scan_file, log_file, project_root, documents, notices):
+    def gap(name, detail):
+        notices.append({"type": "document_review_gap", "file": name, "detail": detail})
+
+    try:
+        scan = json.loads(Path(scan_file).read_text(encoding="utf-8-sig"))
+        sources = scan["document_sources"]
+        if not isinstance(sources, dict):
+            raise ValueError()
+    except (OSError, ValueError, TypeError, KeyError):
+        gap("document_sources", "扫描清单不可用，请重新生成 JSON")
+        return None
+    if scan.get("scan_status") != "PASS":
+        gap("document_sources", "扫描不完整，覆盖统计仅限发现的资料")
+    try:
+        records = json.loads(Path(log_file).read_text(encoding="utf-8-sig")) if log_file else {}
+        if not isinstance(records, dict):
+            raise ValueError()
+    except (OSError, ValueError, TypeError):
+        gap("reading_log", "阅读记录不可用")
+        records = {}
+    stats = {"total": len(sources), "used": 0, "skipped": 0, "pending": 0}
+    root = Path(project_root).resolve() if project_root else None
+    if not root:
+        gap("document_sources", "未指定工程根，无法复核当前来源")
+    sections = {name: set(re.findall(r"^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*$", prose(body), re.M))
+                for name, body in documents.items()}
+    for name, digest in sources.items():
+        row = records.get(name)
+        status = row.get("status") if isinstance(row, dict) else None
+        stats["pending"] += 1
+        if not digest:
+            gap(name, "无法读取来源")
+            continue
+        if status not in ("used", "skipped"):
+            gap(name, "资料存在未解决冲突" if status == "conflict" else
+                "资料无法解析" if status == "unreadable" else "尚无完整阅读记录")
+            continue
+        if not isinstance(row.get("summary"), str) or not row["summary"].strip():
+            gap(name, "缺少内容摘要或未采用原因")
+            continue
+        if digest != row.get("sha256"):
+            gap(name, "阅读记录与扫描版本不符")
+            continue
+        if root:
+            try:
+                source = (root / name).resolve()
+                source.relative_to(root)
+                if not source.is_file() or source != root / name:
+                    raise ValueError()
+                with source.open("rb") as stream:
+                    current = hashlib.sha256()
+                    for chunk in iter(lambda: stream.read(65536), b""):
+                        current.update(chunk)
+                if current.hexdigest() != digest:
+                    gap(name, "扫描后来源已变化")
+                    continue
+            except (ValueError, OSError, RuntimeError):
+                gap(name, "无法核对来源路径或内容")
+                continue
+        if status == "used":
+            targets = row.get("targets")
+            if not isinstance(targets, list) or not targets or not all(
+                    isinstance(t, str) and "#" in t and t.split("#", 1)[1] in sections.get(t.split("#", 1)[0], ())
+                    for t in targets):
+                gap(name, "缺少有效的正文文件或章节标题")
+                continue
+        stats[status] += 1
+        stats["pending"] -= 1
+    return stats
+
+
+def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_file=None, component_scan=None, document_scan=None, reading_log=None) -> Dict:
     output_dir = output_dir.resolve()
     errors: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
@@ -540,45 +735,87 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None) -> Dic
     def error(kind, file, detail):
         errors.append({"type": kind, "file": file, "detail": detail})
 
-    required = {BLOCK_1_FILE, *REQUIRED_BLOCKS_2_TO_8}
-    for child in sorted(output_dir.iterdir()):
-        if child.name not in required or not child.is_file() or child.is_symlink():
-            error("unexpected_output", child.name, "交付目录只能包含八个指定 Markdown 文件，不得有附件、子目录或过程记录")
+    required = {BLOCK_1_FILE, *OTHER_REQUIRED_BLOCKS}
+    present = {p.name for p in output_dir.iterdir() if p.is_file()}
+    notices = []
 
-    # 1. Check required files
-    for fname in REQUIRED_COMMON + REQUIRED_BLOCKS_2_TO_8:
-        if not (output_dir / fname).is_file():
-            errors.append({"type": "missing_file", "file": fname, "detail": f"缺少必需文件: {fname}"})
+    def notice(kind, file, detail):
+        notices.append({"type": kind, "file": file, "detail": detail})
 
-    if not (output_dir / BLOCK_1_FILE).is_file():
-        error("missing_file", BLOCK_1_FILE, "缺少固定的详细设计文件；明细必须并入正文")
+    for name in sorted(required - present):
+        notice("missing_file", name, "未生成，请在交付说明中简述原因")
 
-    # 2. Inspect all Markdown files
-    md_files = sorted(output_dir.rglob("*.md"))
+    # Only the core documents share a schema. Keep leak checks on extra text.
+    md_files = sorted(output_dir / name for name in required & present)
     links_checked = 0
     doc_navigations: Dict[str, str] = {}
-
-    inspected_files = sorted(set(md_files + [p for p in output_dir.rglob("*") if p.suffix.lower() in {".json", ".svg", ".html"} and p.is_file()]))
-    for md_path in inspected_files:
+    inspected_files = 0
+    for md_path in sorted(output_dir.rglob("*")):
         rel_md = md_path.relative_to(output_dir).as_posix()
+        core = rel_md in required
         if md_path.is_symlink():
-            error("output_link", rel_md, "输出不能用符号链接替代文件")
+            if core:
+                error("output_link", rel_md, "输出不能用符号链接替代文件")
+            continue
+        if not core and (md_path.name.startswith("._") or "__MACOSX" in md_path.relative_to(output_dir).parts
+                         or md_path.suffix.lower() not in {".md", ".json", ".svg", ".html"}):
+            continue
+        if not md_path.is_file():
             continue
         try:
-            content = md_path.read_text(encoding="utf-8-sig")
+            content = md_path.read_text(encoding="utf-8-sig", errors="strict" if core else "replace")
         except (OSError, UnicodeError):
             errors.append({"type": "read_error", "file": rel_md, "detail": "文件无法读取或不是 UTF-8"})
             continue
 
-        if len(body(content).strip()) < 20:
+        inspected_files += 1
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            # Check leaked local paths
+            for pattern, label in LOCAL_PATH_PATTERNS:
+                if pattern.search(line):
+                    errors.append({
+                        "type": "local_path_leak",
+                        "file": f"{rel_md}:{line_no}",
+                        "detail": f"检测到{label}（内容已隐藏）",
+                    })
+
+            # Check leaked secrets
+            for pattern, label in SECRET_PATTERNS:
+                if pattern.search(line):
+                    errors.append({
+                        "type": "secret_leak",
+                        "file": f"{rel_md}:{line_no}",
+                        "detail": f"检测到{label}",
+                    })
+
+            for pattern in (ASSIGNMENT_RE, AUTH_HEADER_RE, CREDENTIAL_URL_RE):
+                if any(not placeholder(m.group(1)) for m in pattern.finditer(line)):
+                    error("credential_value", f"{rel_md}:{line_no}", "疑似凭据值，请替换为占位符或核实；内容已隐藏")
+            if INTERNAL_HOST_RE.search(line):
+                error("internal_host", f"{rel_md}:{line_no}", "疑似内部域名；内容已隐藏")
+
+            # Private IPs violate the output contract.
+            ip_match = PRIVATE_IP_RE.search(line)
+            if ip_match:
+                errors.append({
+                    "type": "private_ip",
+                    "file": f"{rel_md}:{line_no}",
+                    "detail": "检测到私网 IP；内容已隐藏",
+                })
+
+        if not core:
+            continue
+        if not body(content).strip():
             error("empty_doc", rel_md, "缺少正文；不能只交付标题或空文件")
         if rel_md == "02-产品边界说明.md" and not has_boundary_diagram(content, md_path.parent):
-            error("missing_boundary_diagram", rel_md, "需要直接嵌入 Mermaid 边界图或内联 SVG，不生成图形附件")
+            notice("missing_boundary_diagram", rel_md, "需要直接嵌入 Mermaid 边界图或内联 SVG，不生成图形附件")
+        if rel_md == "11-国产化支持清单.md":
+            check_support(content, rel_md, notice)
         if rel_md == BLOCK_1_FILE:
             for section in DESIGN_SECTIONS:
                 match = re.search(r'^##\s+(?:\d+[.、]?\s*)?' + section + r'[^\n]*\n(.*?)(?=^##\s|\Z)', prose(content), re.M | re.S)
                 if not match or not body(match.group(1)).strip():
-                    error("missing_section", rel_md, "缺少有正文的章节：" + section)
+                    notice("missing_section", rel_md, "缺少有正文的章节：" + section)
         # Fenced code is evidence/example text, not Markdown navigation.
         navigation = re.sub(r'^\s*(`{3,}|~{3,}).*?^\s*\1\s*$', '', prose(content), flags=re.M | re.S)
         if md_path.suffix != ".md":
@@ -630,47 +867,31 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None) -> Dic
             except (OSError, UnicodeError):
                 error("link_read_error", rel_md, "无法读取链接目标")
 
-        # Check links
-        for line_no, line in enumerate(content.splitlines(), start=1):
-            # Check leaked local paths
-            for pattern, label in LOCAL_PATH_PATTERNS:
-                if pattern.search(line):
-                    errors.append({
-                        "type": "local_path_leak",
-                        "file": f"{rel_md}:{line_no}",
-                        "detail": f"检测到{label}（内容已隐藏）",
-                    })
-
-            # Check leaked secrets
-            for pattern, label in SECRET_PATTERNS:
-                if pattern.search(line):
-                    errors.append({
-                        "type": "secret_leak",
-                        "file": f"{rel_md}:{line_no}",
-                        "detail": f"检测到{label}",
-                    })
-
-            for pattern in (ASSIGNMENT_RE, AUTH_HEADER_RE, CREDENTIAL_URL_RE):
-                if any(not placeholder(m.group(1)) for m in pattern.finditer(line)):
-                    error("credential_value", f"{rel_md}:{line_no}", "疑似凭据值，请替换为占位符或核实；内容已隐藏")
-            if INTERNAL_HOST_RE.search(line):
-                error("internal_host", f"{rel_md}:{line_no}", "疑似内部域名；内容已隐藏")
-
-            # Private IPs violate the output contract.
-            ip_match = PRIVATE_IP_RE.search(line)
-            if ip_match:
-                errors.append({
-                    "type": "private_ip",
-                    "file": f"{rel_md}:{line_no}",
-                    "detail": "检测到私网 IP；内容已隐藏",
-                })
-
     counts = {}
     for kind, file_name, detail in cross_doc_consistency_issues(doc_navigations, counts):
+        if file_name not in doc_navigations:
+            continue
         if kind == 'cross_doc_gap':
             warnings.append({"type": kind, "file": file_name, "detail": detail})
         else:
             error(kind, file_name, detail)
+
+    if component_scan is not None:
+        try:
+            notices.extend(component_review(component_scan, doc_navigations, output_dir))
+        except (OSError, ValueError, KeyError, TypeError):
+            notices.append({"type": "invalid_component_scan", "file": "12-工程组件说明.md",
+                            "detail": "组件扫描记录缺失或格式错误，跳过运行时对账"})
+    if facts_file is not None:
+        facts_path = Path(facts_file).resolve()
+        if output_dir in facts_path.parents or facts_path == output_dir:
+            error("facts_in_output", facts_path.name, "功能事实清单须保存在交付目录外")
+        else:
+            try:
+                check_feature_facts(facts_path, doc_navigations, notices)
+            except (OSError, ValueError, KeyError, TypeError):
+                warnings.append({"type": "invalid_feature_facts", "file": facts_path.name,
+                                 "detail": "功能事实清单缺失或格式错误"})
 
     # Semantic review is recorded by the Agent; never inferred from file size.
     if state_file is not None:
@@ -682,7 +903,9 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None) -> Dic
             pages = state["pages"]
             if not isinstance(pages, dict):
                 raise ValueError("pages")
-            for name in [BLOCK_1_FILE] + REQUIRED_BLOCKS_2_TO_8:
+            for name in [BLOCK_1_FILE] + OTHER_REQUIRED_BLOCKS:
+                if name not in doc_navigations:
+                    continue
                 page = pages.get(name, {})
                 if (page.get("status") not in {"complete", "not_applicable"}
                         or page.get("review") != "PASS" or not page.get("evidence")
@@ -711,16 +934,31 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None) -> Dic
                 warnings.append({"type": "unverified_sources", "file": state_path.name, "detail": "未指定 --project-root，未检查来源哈希"})
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             warnings.append({"type": "review_state_missing_or_invalid", "file": state_path.name, "detail": "缺少有效来源与语义复核状态；结构检查不能证明提取完成"})
+    coverage = None
+    if document_scan or reading_log:
+        coverage = review_documents(document_scan, reading_log, project_root, doc_navigations, notices)
+    scope = "structure_and_review_records" if state_file else "structure"
+    if facts_file is not None:
+        scope += "_and_feature_facts"
+    elif not state_file and not (document_scan or reading_log or component_scan):
+        scope += "_only"
+    if component_scan is not None:
+        scope += "_and_runtime_components"
+    if document_scan or reading_log:
+        scope += "_and_document_records"
     status = "FAIL" if errors else ("PARTIAL" if warnings else "PASS")
     return {
         "status": status,
-        "validation_scope": "structure_and_review_records" if state_file else "structure_only",
+        "validation_scope": scope,
+        "document_coverage": coverage,
         "semantic_review": "external_records_checked" if state_file else "not_checked",
         "output_dir": output_dir.name,
         "markdown_files_checked": len(md_files),
-        "files_checked_for_sensitive_data": len(inspected_files),
+        "files_checked_for_sensitive_data": inspected_files,
         "relative_links_checked": links_checked,
         "feature_api_pairs": counts,
+        "notices": notices,
+        "notice_count": len(notices),
         "error_count": len(errors),
         "warning_count": len(warnings),
         "errors": errors,
@@ -738,7 +976,14 @@ def render_markdown(report: Dict) -> str:
         f"- **错误数**：{report['error_count']} | **告警数**：{report['warning_count']}",
         "",
     ]
+    coverage = report.get("document_coverage")
+    if coverage is not None:
+        lines.append("工程资料共 {total} 篇，采用 {used} 篇，已读未采用 {skipped} 篇，待核对 {pending} 篇。".format(**coverage))
     lines.append("功能与接口关联数 " + "，".join(f"{name[:2]} 共 {n} 组" for name, n in report["feature_api_pairs"].items()))
+    if report["notices"]:
+        lines.append("## 提取提示（不影响交付）")
+        for item in report["notices"]:
+            lines.append(f"- {item['file']}：{item['detail']}")
     if report["errors"]:
         lines.append("## 错误（必须修复）")
         lines.append("")
@@ -757,11 +1002,15 @@ def render_markdown(report: Dict) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit extracted 8-block project knowledge documents.")
+    parser = argparse.ArgumentParser(description="Audit extracted 10-block project knowledge documents.")
     parser.add_argument("output_dir", help="Path to the extracted knowledge directory.")
     parser.add_argument("--format", choices=["markdown", "json"], default="markdown", help="Output format.")
     parser.add_argument("--project-root", help="Verify evidence paths and hashes against the project root.")
     parser.add_argument("--state-file", help="Optional review state outside the output directory; omitted means structural audit only.")
+    parser.add_argument("--facts-file", help="External JSON containing feature levels, traits and expected phrases.")
+    parser.add_argument("--document-scan", help="Scan JSON listing source documents.")
+    parser.add_argument("--reading-log", help="External reading records keyed by source path.")
+    parser.add_argument("--component-scan", help="Scanner JSON for nonblocking runtime component coverage checks.")
     args = parser.parse_args()
 
     out_dir = Path(args.output_dir)
@@ -769,7 +1018,7 @@ def main() -> int:
         print(f"ERROR: output directory does not exist: {out_dir}", file=sys.stderr)
         return 1
 
-    report = audit_directory(out_dir, project_root=args.project_root, state_file=args.state_file)
+    report = audit_directory(out_dir, project_root=args.project_root, state_file=args.state_file, facts_file=args.facts_file, component_scan=args.component_scan, document_scan=args.document_scan, reading_log=args.reading_log)
     if args.format == "json":
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:

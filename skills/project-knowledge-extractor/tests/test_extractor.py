@@ -1,4 +1,5 @@
 """Behavior regressions. Run with Python 3.9+ unittest; no dependencies."""
+import shutil
 import hashlib
 import importlib.util
 import json
@@ -19,7 +20,7 @@ def load(name):
 
 scan = load('scan_project')
 audit = load('audit_knowledge')
-NAMES = [audit.BLOCK_1_FILE] + audit.REQUIRED_BLOCKS_2_TO_8
+NAMES = [audit.BLOCK_1_FILE] + audit.OTHER_REQUIRED_BLOCKS
 
 class ExtractionTests(unittest.TestCase):
     def setUp(self):
@@ -46,11 +47,47 @@ class ExtractionTests(unittest.TestCase):
             self.write('docs/knowledge/' + name, '# Test document\n\nDocumented behavior backed by the synthetic source.\n')
         self.write('docs/knowledge/' + NAMES[0], '# 详细设计\n\n' + '\n'.join('## ' + section + '\nConcrete source-backed explanation of this design.\n' for section in audit.DESIGN_SECTIONS))
         self.write('docs/knowledge/' + NAMES[1], '# 产品边界\n\n产品仅提供命令行功能，没有第三方系统依赖。\n\n```mermaid\nflowchart LR\n  User[使用者] --> CLI[命令行工具]\n```\n')
+        template = (SCRIPTS.parent / 'references/output-templates.md').read_text(encoding='utf-8')
+        self.write('docs/knowledge/11-国产化支持清单.md', '# 国产化支持清单' + template.split('# 国产化支持清单')[1].split('逐行替换')[0])
         state = {'scan_status': 'PASS', 'unresolved': [], 'pages': {}}
         for name in NAMES:
             state['pages'][name] = {'status': 'complete', 'review': 'PASS', 'summary': 'Source and output reviewed.', 'output_sha256': hashlib.sha256((out/name).read_bytes()).hexdigest(), 'evidence': [{'path': 'src/main.py', 'sha256': hashlib.sha256(source.read_bytes()).hexdigest()}]}
         self.state.write_text(json.dumps(state), encoding='utf-8')
         return out
+
+    def test_document_inventory_and_reading_coverage(self):
+        out = self.valid_output()
+        source = self.write('docs/设计.md')
+        self.write('module/notes.MD')
+        self.write('openspec/specs/api.md')
+        self.write('docs/project-knowledge/old.md')
+        data = self.inventory()[0]
+        sources = data['document_sources']
+        self.assertEqual(set(sources), {'docs/设计.md', 'module/notes.MD', 'openspec/specs/api.md'})
+        catalog = self.write('scan.json', json.dumps(data))
+        log = self.write('log.json', '{}')
+        def check():
+            result = audit.audit_directory(out, self.root, document_scan=catalog, reading_log=log)
+            self.assertEqual(result['status'], 'PASS')
+            return result['document_coverage']
+        self.assertEqual(check()['pending'], 3)
+        rows = {name: dict(status='skipped', sha256=digest, summary='旧版接口，当前已停用')
+                for name, digest in sources.items()}
+        row = rows['docs/设计.md']
+        row.update(status='used', summary='产品边界', targets=[NAMES[1] + '#产品边界'])
+        log.write_text(json.dumps(rows))
+        self.assertEqual(check(), dict(total=3, used=1, skipped=2, pending=0))
+        row['targets'].append(NAMES[1] + '#不存在')
+        log.write_text(json.dumps(rows))
+        self.assertEqual(check()['pending'], 1)
+        row['targets'].pop()
+        rows['module/notes.MD']['status'] = 'conflict'
+        rows['openspec/specs/api.md']['status'] = 'unreadable'
+        log.write_text(json.dumps(rows))
+        source.write_text('changed')
+        self.assertEqual(check()['pending'], 3)
+        log.write_text('bad json')
+        self.assertEqual(check()['pending'], 3)
 
     def test_common_sources_and_deep_java(self):
         paths = ['Agents.md', 'Readme.md', 'src/UserController.java', 'src/api/client.ts', 'src/views/Login.vue', 'server/src/main/java/com/example/product/module/controller/UserController.java', 'specs/current.md', 'bin/tool.py']
@@ -191,13 +228,13 @@ class ExtractionTests(unittest.TestCase):
         for f in out.glob('*.md'): f.write_text('', encoding='utf-8')
         self.assertEqual(audit.audit_directory(out, self.root)['status'], 'FAIL')
 
-    def test_design_requires_main_and_five_sections(self):
+    def test_design_gaps_only_prompt(self):
         out = self.valid_output()
         (out/NAMES[0]).write_text('# Design\n\nOnly an index without five design sections.', encoding='utf-8')
-        self.assertIn('missing_section', [e['type'] for e in audit.audit_directory(out)['errors']])
+        self.assertIn('missing_section', [e['type'] for e in audit.audit_directory(out)['notices']])
         (out/NAMES[0]).unlink()
         self.write('docs/knowledge/01-详细设计/README.md')
-        self.assertIn('missing_file', [e['type'] for e in audit.audit_directory(out)['errors']])
+        self.assertIn('missing_file', [e['type'] for e in audit.audit_directory(out)['notices']])
 
     def test_sensitive_values_fail_without_echo(self):
         for value in ['password=synthetic-sensitive-value', 'Authorization: Bearer synthetic-sensitive-value', 'postgres://user:synthetic-sensitive-value@db.example.com/db', 'host=service.corp.internal', 'host=10.20.30.40', 'path=C:/Users/test/file']:
@@ -208,10 +245,10 @@ class ExtractionTests(unittest.TestCase):
                 self.assertEqual(report['status'], 'FAIL')
                 self.assertNotIn('synthetic-sensitive-value', json.dumps(report))
 
-    def test_boundary_diagram_required(self):
+    def test_boundary_diagram_notice(self):
         out = self.valid_output()
         (out/NAMES[1]).write_text('# 产品边界\n\n只有一段很长的说明文字，没有任何实际边界图。', encoding='utf-8')
-        self.assertIn('missing_boundary_diagram', [e['type'] for e in audit.audit_directory(out)['errors']])
+        self.assertIn('missing_boundary_diagram', [e['type'] for e in audit.audit_directory(out)['notices']])
 
     def test_boundary_svg_and_sensitive_data(self):
         out = self.valid_output()
@@ -222,26 +259,102 @@ class ExtractionTests(unittest.TestCase):
         svg('host=10.20.30.40')
         self.assertIn('private_ip', [e['type'] for e in audit.audit_directory(out)['errors']])
         (out/NAMES[1]).write_text('Invalid SVG example <svg><text>broken</svg>', encoding='utf-8')
-        self.assertIn('missing_boundary_diagram', [e['type'] for e in audit.audit_directory(out)['errors']])
+        self.assertIn('missing_boundary_diagram', [e['type'] for e in audit.audit_directory(out)['notices']])
 
-    def test_exactly_eight_without_state_passes_structure(self):
+    def test_ten_without_state_passes_structure(self):
         out = self.valid_output()
         report = audit.audit_directory(out)
-        self.assertEqual(len(list(out.iterdir())), 8)
+        self.assertEqual(len(list(out.iterdir())), 10)
         self.assertEqual(report['status'], 'PASS')
         self.assertEqual(report['validation_scope'], 'structure_only')
         self.assertEqual(report['semantic_review'], 'not_checked')
         self.assertEqual(audit.audit_directory(out, self.root, self.state)['status'], 'PASS')
 
-    def test_extra_outputs_rejected(self):
+    @unittest.skipUnless(shutil.which('git'), 'requires Git')
+    def test_middleware_commit_history(self):
+        repo = self.root / 'server'
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(['git', '-c', 'user.name=test', '-c',
+                'user.email=test@example.org', '-c', 'commit.gpgsign=false', *args],
+                cwd=repo, encoding='utf-8').strip()
+        git('init', '-q')
+        git('commit', '--allow-empty', '-m', 'best fix')
+        initial = git('rev-parse', 'HEAD')
+        git('checkout', '-qb', 'legacy')
+        git('commit', '--allow-empty', '-m', '适配', '-m', 'TongWeb 7.0.E.6_P8 private-text')
+        git('commit', '--allow-empty', '-m', '宝兰德 BES V9.5 和普元启动修复')
+        git('checkout', '-q', '--detach', initial)
+        history = self.inventory()[0]['middleware_history']['server']
+        self.assertEqual(history['status'], 'ok')
+        self.assertEqual([m['version_hints'] for m in history['matches']],
+                         [{'宝兰德': ['V9.5'], '普元': []}, {'东方通': ['7.0.E.6_P8']}])
+        self.assertNotIn('private-text', str(history))
+        with patch.object(scan.subprocess, 'run', side_effect=FileNotFoundError):
+            self.assertEqual(scan.middleware_history(repo)['status'], 'unavailable')
+
+    def test_product_hints(self):
+        self.write('README.md', 'PostgreSQL 14.2 KingbaseES V8 Vastbase G100 V2.2 DM8 HopeDB 3.1\n'
+                   'Oracle 19c SQL Server 2019 TongWeb 7 BES 9 Primeton 8 password=private')
+        data, _ = self.inventory()
+        hints = data['pre_extraction_hints']['support_candidates']
+        self.assertEqual([h['version_hint'] for h in hints],
+                         ['14.2','V8','V2.2','8','3.1','19c','2019','7','9','8'])
+        self.assertEqual({h['product'] for h in hints}, set(scan.SUPPORT_ALIASES))
+        self.assertNotIn('private', str(hints))
+        self.assertIn('db_clues', data['block_mapping']['11_国产化支持清单'])
+
+    def test_support_matrix(self):
         out = self.valid_output()
-        for name in ['README.md', 'extraction-state.json', '菜单台账.json', 'assets']:
-            path = out/name
-            if name == 'assets': path.mkdir()
-            else: path.write_text('Synthetic extra delivery file for regression.', encoding='utf-8')
-            self.assertIn('unexpected_output', [e['type'] for e in audit.audit_directory(out)['errors']])
-            if path.is_dir(): path.rmdir()
-            else: path.unlink()
+        page = out / '11-国产化支持清单.md'
+        text = page.read_text(encoding='utf-8')
+        text = text.replace('PG | 未明确 | 待确认 | 未找到适配记录', 'PG | 14.2 | 已验证 | 查询模块')
+        page.write_text(text, encoding='utf-8')
+        self.assertEqual(audit.audit_directory(out)['status'], 'PASS')
+        page.write_text(text.replace('东方通', 'PG').replace('14.2', ''), encoding='utf-8')
+        report = audit.audit_directory(out)
+        self.assertEqual(report['status'], 'PASS')
+        self.assertTrue({'missing_support_product', 'invalid_support_row'} <= {e['type'] for e in report['notices']})
+        page.unlink()
+        self.assertEqual(audit.audit_directory(out)['status'], 'PASS')
+
+    def test_optional_docs_with_state_and_links(self):
+        out = self.valid_output()
+        for name in NAMES:
+            (out/name).unlink()
+        report = audit.audit_directory(out, self.root, self.state)
+        self.assertEqual(report['status'], 'PASS', report)
+        self.assertEqual(report['notice_count'], 10)
+        self.assertIn('未生成', audit.render_markdown(report))
+        (out/NAMES[0]).write_text('# 设计\n\n## 功能设计\n查询列表。', encoding='utf-8')
+        report = audit.audit_directory(out)
+        self.assertEqual(report['status'], 'PASS', report)
+        self.assertEqual(sum(n['type']=='missing_section' for n in report['notices']), 4)
+        (out/NAMES[0]).write_text('# 设计\n\npassword=synthetic-sensitive-value', encoding='utf-8')
+        self.assertEqual(audit.audit_directory(out)['status'], 'FAIL')
+
+    def test_macos_and_extra_materials_coexist(self):
+        out = self.valid_output()
+        files = {'.DS_Store': b'\xff', '._README.md': b'\xff',
+                 '__MACOSX/._notes.md': b'\x00', 'README.md': b'# Extra',
+                 'metadata.json': b'{}', 'acceptance-screenshots/view.png': b'png',
+                 'notes/extra.md': b'[draft](missing.md)'}
+        for name, data in files.items():
+            (out/name).parent.mkdir(parents=True, exist_ok=True)
+            (out/name).write_bytes(data)
+        with (out/NAMES[4]).open('a', encoding='utf-8') as doc:
+            doc.write('\n![图](acceptance-screenshots/view.png)\n')
+        report = audit.audit_directory(out)
+        self.assertEqual(report['status'], 'PASS', report)
+        self.assertEqual(report['markdown_files_checked'], 10)
+        self.assertEqual({name: (out/name).read_bytes() for name in files}, files)
+        (out/'acceptance-screenshots/view.png').unlink()
+        self.assertIn('broken_link', [e['type'] for e in audit.audit_directory(out)['errors']])
+
+    def test_extra_document_cannot_replace_required_file(self):
+        out = self.valid_output()
+        (out/NAMES[0]).rename(out/'extra.md')
+        self.assertIn('missing_file', [e['type'] for e in audit.audit_directory(out)['notices']])
 
     def test_skill_version_and_extraction_headings_rejected(self):
         examples = {
@@ -332,6 +445,13 @@ class ExtractionTests(unittest.TestCase):
         for name, digest in snapshot['files'].items():
             self.assertEqual(hashlib.sha256((bundled/name).read_bytes()).hexdigest(), digest, name)
 
+    def test_long_attachment_still_checks_prefixed_secrets(self):
+        out = self.valid_output()
+        self.write('docs/knowledge/cases.html', 'A' * 50000 + ' app.db-password=synthetic-sensitive-value')
+        report = audit.audit_directory(out)
+        self.assertIn('credential_value', {e['type'] for e in report['errors']})
+        self.assertNotIn('synthetic-sensitive-value', str(report))
+
     def test_metadata_sensitive_values_fail(self):
         out = self.valid_output()
         self.write('docs/knowledge/metadata.json', json.dumps({'password': 'synthetic-sensitive-value'}))
@@ -385,9 +505,11 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(json.loads(proc.stdout)['scan_status'], 'PASS')
         command = [sys.executable, str(SCRIPTS/'audit_knowledge.py'), str(out), '--project-root', str(self.root), '--format', 'json', '--state-file', str(self.state)]
         self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
+        (out/NAMES[0]).unlink()
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
         self.state.unlink()
         self.assertEqual(subprocess.run(command, capture_output=True).returncode, 2)
-        (out/NAMES[0]).unlink()
+        (out/NAMES[1]).write_text('', encoding='utf-8')
         self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
 
     def test_mermaid_syntax_and_recommended_diagram_warnings(self):
@@ -673,6 +795,239 @@ class ExtractionTests(unittest.TestCase):
             f.write('\n| 参数 | 说明 |\n| --- | --- |\n| 来源 | 使用 GET /example 的结果 |\n')
             f.write('\n~~~md\n| F01 | API-02 | POST /identify |\n~~~\n')
         self.assertEqual(audit.audit_directory(out)['status'], 'PASS')
+
+    def test_behavior_candidates_redacted_and_scoped(self):
+        self.write('src/app.ts', "const p = {type:'secretFixture'};\nMath.random();\nsetInterval(mockData, 500)")
+        self.write('node_modules/a.ts', 'Math.random()')
+        self.write('src/big.ts', ' ' * (scan.MAX_HINT_FILE_BYTES + 1))
+        data, _ = self.inventory()
+        self.assertEqual(data['pre_extraction_hints']['behavior_candidates'], [
+            {'path': 'src/app.ts', 'first_lines': {'random': 2, 'timer': 3, 'mock': 3, 'fixed_parameter': 1}},
+            {'path': 'src/big.ts', 'skipped': 'size_limit'}])
+        self.assertNotIn('secretFixture', scan.render_markdown(data, 40))
+
+    def feature_fixture(self):
+        out = self.valid_output()
+        with (out / audit.TRACE_DOCS[2]).open('a', encoding='utf-8') as f:
+            f.write('\n| 功能编号 | 接口编号 |\n| --- | --- |\n| F01 | 纯前端 |\n')
+        with (out / NAMES[0]).open('a', encoding='utf-8') as f:
+            f.write('\n#### F01 预测\n默认当年，按年度展示。同年切月不刷新。固定 `type=YS`。\n')
+        record = {'level': 'L3', 'traits': ['special'], 'facts': {
+            'initialization': ['默认当年'], 'behavior': ['按年度展示'],
+            'interaction': ['同年切月不刷新'], 'special': ['固定 type=YS']}}
+        return out, record
+
+    def review_feature(self, out, record):
+        path = self.write('facts.json', json.dumps({'features': {'F01': record}}))
+        return audit.audit_directory(out, facts_file=path)
+
+    def test_facts_frontend_and_legacy_scope(self):
+        out, record = self.feature_fixture()
+        report = self.review_feature(out, record)
+        self.assertEqual(report['status'], 'PASS', report)
+        self.assertEqual(report['validation_scope'], 'structure_and_feature_facts')
+        self.assertEqual(audit.audit_directory(out)['validation_scope'], 'structure_only')
+
+    def test_facts_wrong_section_comment_and_example(self):
+        out, record = self.feature_fixture()
+        with (out / NAMES[0]).open('a', encoding='utf-8') as f:
+            f.write('\n<!-- secretFixture -->\n```txt\nsecretFixture\n```\n#### F02 其他\nsecretFixture\n')
+        record['facts']['special'].append('secretFixture')
+        report = self.review_feature(out, record)
+        self.assertEqual(report['status'], 'PASS')
+        self.assertEqual({w['type'] for w in report['notices']}, {'feature_not_reviewed', 'feature_fact_gap'})
+        self.assertNotIn('secretFixture', str(report))
+
+    def test_missing_required_facts_and_invalid_file(self):
+        out, record = self.feature_fixture()
+        record['traits'].append('calculation')
+        del record['facts']['interaction']
+        report = self.review_feature(out, record)
+        self.assertEqual([w['type'] for w in report['notices']], ['feature_depth_gap'] * 2)
+        self.assertEqual(self.review_feature(out, {})['status'], 'PARTIAL')
+        self.assertEqual(audit.audit_directory(out, facts_file=out/'facts.json')['status'], 'FAIL')
+
+    def test_facts_cli_rewording_requires_review(self):
+        out, record = self.feature_fixture()
+        record['facts']['special'] = ['固定 type=WS']
+        self.review_feature(out, record)
+        proc = subprocess.run([sys.executable, str(SCRIPTS/'audit_knowledge.py'), str(out),
+                               '--facts-file', str(self.root/'facts.json'), '--format', 'json'],
+                              capture_output=True, encoding='utf-8')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(proc.stdout.lstrip('\ufeff'))['notices'][0]['type'], 'feature_fact_gap')
+
+    def test_pilot_fact_removal_is_local_to_one_feature(self):
+        out = self.valid_output()
+        # Synthetic regression phrases, not assertions about a deployed system.
+        cases = [
+            ('积淤规律', 'special', '预测固定 type=YS'),
+            ('防汛复盘', 'lifecycle', '每 500ms 推进 10 分钟'),
+            ('防汛专题图', 'special', '从候选要素随机定位'),
+            ('管网冗余度', 'lifecycle', '退出时移除示例图层'),
+            ('预算管理', 'calculation', '示例金额除以 10000 后展示'),
+        ]
+        features = {}
+        design = out / NAMES[0]
+        with (out / audit.TRACE_DOCS[2]).open('a', encoding='utf-8') as index, design.open('a', encoding='utf-8') as doc:
+            index.write('\n| 功能编号 | 接口编号 | 名称 |\n| --- | --- | --- |\n')
+            for i, (name, trait, phrase) in enumerate(cases, 1):
+                fid = f'F-PILOT-{i}'
+                index.write(f'| {fid} | 纯前端 | [{name}]({NAMES[0]}#{fid.lower()}-{name}) |\n')
+                doc.write(f'\n#### {fid} {name}\n初始为空。点击显示结果。{phrase}。\n')
+                features[fid] = {'level': 'L3', 'traits': [trait], 'facts': {
+                    'behavior': ['显示结果'], 'initialization': ['初始为空'],
+                    'interaction': ['点击显示结果'], trait: [phrase]}}
+        path = self.write('pilot.json', json.dumps({'features': features}))
+        report = audit.audit_directory(out, facts_file=path)
+        self.assertEqual(report['status'], 'PASS', report)
+        original = design.read_text(encoding='utf-8')
+        for i, (name, trait, phrase) in enumerate(cases, 1):
+            with self.subTest(name=name):
+                design.write_text(original.replace(phrase, ''), encoding='utf-8')
+                report = audit.audit_directory(out, facts_file=path)
+                self.assertEqual(report['status'], 'PASS')
+                self.assertEqual(len(report['notices']), 1)
+                self.assertIn(f'F-PILOT-{i} {trait}', report['notices'][0]['detail'])
+
+    def test_component_candidates_resolve_local_consumers(self):
+        self.write('ui/src/components/list/index.ts')
+        self.write('ui/src/lib/map.ts')
+        self.write('ui/src/pages/a.tsx', "import List from '@/components/list';\nimport map from '../lib/map';")
+        self.write('ui/src/pages/b.tsx', "import map from '../lib/map';\nimport List from '../components/list';")
+        self.write('ui/src/tests/view.ts', "import List from '@/components/list';")
+        self.write('svc/common/Tool.java', 'package a.common;')
+        self.write('other/common/Tool.java', 'package b.common;')
+        self.write('svc/Consumer.java', 'import a.common.Tool;')
+        data, _ = self.inventory()
+        by_path = {entry['path']: entry for entry in data['pre_extraction_hints']['component_candidates']}
+        self.assertEqual(by_path['ui/src/components/list/index.ts']['importer_count'], 2)
+        self.assertEqual(by_path['ui/src/lib/map.ts']['importer_count'], 2)
+        self.assertEqual(by_path['svc/common/Tool.java']['importers'], ['svc/Consumer.java'])
+        self.assertEqual(by_path['other/common/Tool.java']['importers'], [])
+        self.assertIn('component_candidates', data['block_mapping']['12_工程组件说明'])
+
+    def test_components_optional_and_own_document_audited(self):
+        out = self.valid_output()
+        page = out/'12-工程组件说明.md'
+        page.unlink()
+        report = audit.audit_directory(out)
+        self.assertEqual(report['status'], 'PASS')
+        self.assertEqual([n['file'] for n in report['notices']], [page.name])
+        page.write_text('# 工程组件说明\n\n[实现](../../src/missing.ts)', encoding='utf-8')
+        self.assertIn('broken_link', {item['type'] for item in audit.audit_directory(out)['errors']})
+
+    def test_single_import_runtime_components(self):
+        self.write('src/pages/view/panel/index.ts', 'export default class Panel {}')
+        self.write('src/pages/view/boot.ts', """import Panel from './panel';
+$.ecity.mapWnd = {
+  popup: new Panel({x: 1, y: 2}),
+  popup2: () => new Panel(),
+  getPopupManager: mapObj.getPopupManager.bind(mapObj),
+  // fake: new Panel(),
+};
+window.viewer = { detail: new Panel() };
+""")
+        self.write('src/pages/query.ts', """const map = getMapWindow();
+map.popup.show(); map.popup.show();
+const { popup2: open } = getMapWindow();
+$.ecity.dialog.show(); window.viewer.detail.open();
+const DI: DialogStatic = (window as any).__DI;
+DI.open(); // mapWnd.ignored.show()
+""")
+        hints = self.inventory()[0]['pre_extraction_hints']
+        rows = {r['name']: r for r in hints['runtime_components']}
+        panel = next(r for r in hints['component_candidates'] if 'panel/index' in r['path'])
+        self.assertEqual(panel['importer_count'], 1)
+        self.assertEqual(panel['mounted_as'], ['mapWnd.popup', 'mapWnd.popup2', 'viewer.detail'])
+        self.assertEqual(rows['mapWnd.popup2']['registrations'][0]['kind'], 'factory')
+        self.assertEqual(rows['mapWnd.popup']['usage_count'], 1)
+        for name in ('ecity.dialog', 'window.__DI', 'mapWnd.popup2', 'viewer.detail'):
+            self.assertIn('src/pages/query.ts', rows[name]['usage_files'])
+        self.assertNotIn('mapWnd.ignored', rows)
+        self.assertNotIn('mapWnd.fake', rows)
+
+    def test_runtime_gaps_are_advisory_and_match_whole_members(self):
+        out = self.valid_output()
+        for idx in range(5):
+            self.write(f'src/pages/page{idx}.ts', 'mapWnd.popup.show();')
+        self.write('src/pages/detail.ts', 'mapWnd.popup2();')
+        self.write('docs/knowledge/09-功能场景案例说明.md', '示例 $.ecity.mapWnd.popup2()')
+        snapshot = self.write('inventory.json', json.dumps(self.inventory()[0]))
+        component = out/'12-工程组件说明.md'
+        component.write_text('地图弹窗 `mapWnd.popup2()`', encoding='utf-8')
+        report = audit.audit_directory(out, component_scan=snapshot)
+        self.assertEqual(report['status'], 'PASS')
+        self.assertEqual(report['notice_count'], 1)
+        self.assertIn('mapWnd.popup ', report['notices'][0]['detail'])
+        component.write_text('地图弹窗 `mapWnd.popup.show`', encoding='utf-8')
+        report = audit.audit_directory(out, component_scan=snapshot)
+        self.assertEqual(report['notice_count'], 1)
+        self.assertIn('09', report['notices'][0]['detail'])
+        self.write('docs/knowledge/09-功能场景案例说明.md', 'mapWnd.legacy.show()')
+        report = audit.audit_directory(out, component_scan=snapshot)
+        self.assertEqual(report['notices'][0]['type'], 'runtime_reference_gap')
+
+    def test_page_components_alias_renderer_and_methods(self):
+        self.write('src/pages/siltation-statistics/branch-1/view/View.tsx', """
+import Map, { MapFun as Alternate } from '@/components/mapNew';
+import Tip from '../../components/Tip';
+import YWChange from '../../components/YWChange';
+const toggle = <YWChange setType={this.activeNetTypeChange} active={activeNetType} />;
+import { languageChange as tr } from '@/shared';
+import * as math from '@/utils/math';
+import { DatePicker } from 'antd';
+const page = <Map mapcfg={cfg} onLoad={ready} />;
+const tip = <Tip NAME={name} averageSilt={value} />;
+const picker = <DatePicker />;
+tr('hidden-content'); math.distance(points);
+""")
+        self.write('src/components/mapNew/index.tsx', """
+export function MapFun(props: ViewProps) {}
+@Renderer({type: 'map-view'})
+export default class MapClass {
+ constructor() { context.registerComponent(this); }
+ public initMap = async () => {};
+ public componentWillUnmount() { scoped.unRegisterComponent(this); }
+}
+""")
+        self.write('src/pages/siltation-statistics/components/YWChange/index.tsx',
+                   'export default function YWChange() {}')
+        self.write('src/pages/siltation-statistics/components/Tip/index.tsx',
+                   'const Content: React.FC<TipProps> = props => <div/>; export default Content;')
+        self.write('src/shared/index.ts', "export * from './helpers';")
+        self.write('src/shared/helpers.ts', 'export const languageChange = s => s;')
+        self.write('src/utils/math.ts', 'export function distance(points) {}')
+        self.write('src/utils/snap.js', 'export default function Snap(){this.clear = function(){};}')
+        self.write('backend/utils/FileTools.java', 'public class FileTools { public static String read(String p) {} }')
+        self.write('src/shared/components/index.ts', "export { default as MapView } from '@/components/mapNew';")
+        data = self.inventory()[0]
+        index = scan.render_component_index(data)
+        self.assertIn('default → Tip', index)
+        self.assertIn('default → YWChange', index)
+        self.assertIn('setType、active', index)
+        self.assertIn('mapcfg、onLoad', index)
+        self.assertIn('default → MapView → src/components/mapNew/index.tsx', index)
+        rows = data['pre_extraction_hints']['component_modules']
+        by = {row['path']: row for row in rows}
+        component = by['src/components/mapNew/index.tsx']
+        self.assertEqual(component['renderers'], ['map-view'])
+        self.assertEqual([x['name'] for x in component['symbols']], ['MapFun','MapClass'])
+        self.assertIn('initMap', component['methods'])
+        self.assertIn('unRegisterComponent', component['lifecycle'])
+        self.assertEqual(component['uses'][0]['props'], ['mapcfg','onLoad'])
+        tip = by['src/pages/siltation-statistics/components/Tip/index.tsx']
+        self.assertEqual(tip['page'], 'siltation-statistics')
+        self.assertEqual(tip['symbols'][0]['name'], 'Content')
+        self.assertEqual(tip['uses'][0]['local'], 'Tip')
+        self.assertEqual(by['src/utils/math.ts']['uses'][0]['export'], 'distance')
+        self.assertEqual(by['src/utils/snap.js']['methods'], ['clear'])
+        self.assertEqual(by['backend/utils/FileTools.java']['methods'], ['read'])
+        barrel = by['src/shared/index.ts']
+        self.assertEqual(barrel['symbols'][0]['target'], 'src/shared/helpers.ts')
+        self.assertEqual(barrel['uses'][0]['export'], 'languageChange')
+        self.assertNotIn('hidden-content', str(rows))
+        self.assertNotIn('DatePicker', str(rows))
 
 if __name__ == '__main__':
     unittest.main()
