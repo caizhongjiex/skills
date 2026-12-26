@@ -293,14 +293,72 @@ class ExtractionTests(unittest.TestCase):
         with patch.object(scan.subprocess, 'run', side_effect=FileNotFoundError):
             self.assertEqual(scan.middleware_history(repo)['status'], 'unavailable')
 
+    def test_database_documents_and_word_cells(self):
+        import zipfile
+        file = self.write('docs/knowledge/数据库结构.docx')
+        with zipfile.ZipFile(file, 'w') as z:
+            z.writestr('word/document.xml', """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+            <w:p><w:r><w:t>设备</w:t></w:r></w:p>
+            <w:tbl><w:tr><w:tc><w:p><w:r><w:t>gid</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>编号</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>""")
+        self.write('docs/knowledge/01-数据库设计.md')
+        self.write('docs/表结构.md','')
+        self.write('docs/schema.docx','invalid')
+        self.write('docs/数据字典.doc','invalid')
+        names = self.inventory()[0]['database_documents']
+        self.assertEqual(set(names), {'docs/knowledge/数据库结构.docx','docs/表结构.md','docs/schema.docx','docs/数据字典.doc'})
+        with patch('shutil.which', return_value=None):
+            result = scan.read_database_files(self.root, names+['../outside.md'])
+        self.assertEqual(result['docs/knowledge/数据库结构.docx']['text'], '设备\ngid\t编号')
+        self.assertEqual(result['docs/表结构.md']['status'],'empty')
+        for f in ('docs/schema.docx','docs/数据字典.doc','../outside.md'):
+            self.assertEqual(result[f]['status'],'unreadable')
+
+    def test_scenario_missing_model_only_notices(self):
+        out = self.valid_output()
+        sections = ['业务说明','入口与配置','前端交互','服务接口','数据模型','异常与验收']
+        page = '# 详细设计文档\n\n## 查询\n\n### 场景 01 查询设备\n\n' + ''.join(
+            '#### '+part+'\n\n按设备标识读取设备信息。\n\n' for part in sections)
+        (out / NAMES[0]).write_text(page+page.split('## 查询')[1].replace('01 查询设备','02 定位').replace('#### 数据模型','#### 其他'),encoding='utf-8')
+        result = audit.audit_directory(out)
+        self.assertEqual(result['status'],'PASS')
+        self.assertEqual([n['detail'] for n in result['notices'] if n['type']=='scenario_gap'],['02 定位 缺少数据模型'])
+
+    def test_interface_document_names(self):
+        target = '03-服务接口说明文档.md'
+        self.assertEqual(self.inventory()[0]['interface_document'], target)
+        out = self.valid_output()
+        new = out / target
+        for old_name in ('03-开放接口文档.md', '03-接口说明文档.md'):
+            old = out / old_name
+            new.rename(old)
+            self.assertEqual(self.inventory()[0]['interface_document'], target)
+            state = json.loads(self.state.read_text())
+            state['pages'][old.name] = state['pages'].pop(target)
+            self.state.write_text(json.dumps(state))
+            report = audit.audit_directory(out, self.root, self.state)
+            self.assertEqual(report['status'], 'PASS')
+            self.assertIn(old.name, report['feature_api_pairs'])
+            self.assertIn('legacy_api_document', [n['type'] for n in report['notices']])
+            self.assertFalse(new.exists())
+            shutil.copyfile(old, new)
+            self.assertEqual(self.inventory()[0]['interface_document'], target)
+            self.assertIn('duplicate_api_document', [n['type'] for n in audit.audit_directory(out)['notices']])
+            self.assertTrue(old.exists())
+            old.unlink()
+            state = json.loads(self.state.read_text())
+            state['pages'][target] = state['pages'].pop(old.name)
+            self.state.write_text(json.dumps(state))
+
     def test_product_hints(self):
         self.write('README.md', 'PostgreSQL 14.2 KingbaseES V8 Vastbase G100 V2.2 DM8 HopeDB 3.1\n'
                    'Oracle 19c SQL Server 2019 TongWeb 7 BES 9 Primeton 8 password=private')
         data, _ = self.inventory()
         hints = data['pre_extraction_hints']['support_candidates']
         self.assertEqual([h['version_hint'] for h in hints],
-                         ['14.2','V8','V2.2','8','3.1','19c','2019','7','9','8'])
+                         ['14.2','V8','V2.2','8','3.1','7','9','8'])
         self.assertEqual({h['product'] for h in hints}, set(scan.SUPPORT_ALIASES))
+        self.assertEqual(audit.SUPPORT_PRODUCTS['数据库'], ('PG', '人大金仓', '海量', '达梦', 'HopeDB'))
         self.assertNotIn('private', str(hints))
         self.assertIn('db_clues', data['block_mapping']['11_国产化支持清单'])
 
@@ -480,10 +538,31 @@ class ExtractionTests(unittest.TestCase):
         self.assertIn('broken_link', types)
         self.assertIn('broken_anchor', types)
 
+    def test_snapshot_boundary_including_faq(self):
+        out = self.valid_output()
+        self.write('docs/shared.md', '# shared')
+        for target in ['[资料](../shared.md)', '[资料](%2e%2e%2fshared.md)',
+                       '![图](..\\image.png)', '[id]: ../../../docs/guide.md',
+                       '<img src="../x.png">', '`../../../docs/guide.md`']:
+            with self.subTest(target=target):
+                (out/'10-常见问题.md').write_text('# FAQ\n'+target, encoding='utf-8')
+                issues = audit.audit_directory(out, self.root)['errors']
+                self.assertIn('10-常见问题.md:2', [e['file'] for e in issues if e['type']=='outside_knowledge'])
+
+    def test_snapshot_symlink_escape(self):
+        out = self.valid_output()
+        target = self.write('shared.md', '# 外部资料')
+        try:
+            (out/'alias.md').symlink_to(target)
+        except OSError:
+            self.skipTest('no symlink support')
+        (out/'09-场景.md').write_text('[外部](alias.md)', encoding='utf-8')
+        self.assertIn('outside_knowledge', {e['type'] for e in audit.audit_directory(out)['errors']})
+
     def test_unicode_space_link_bom_crlf(self):
         out = self.valid_output()
-        self.write('中文 文件.md', '\ufeff# 中文标题\r\n\r\nThis is a source backed document body.\r\n')
-        self.write('docs/knowledge/' + NAMES[3], '# Links\n\n[one](<../../中文 文件.md#中文标题>)\n[two](../../%E4%B8%AD%E6%96%87%20%E6%96%87%E4%BB%B6.md)\n')
+        self.write('docs/knowledge/中文 文件.md', '\ufeff# 中文标题\r\n\r\nThis is a source backed document body.\r\n')
+        self.write('docs/knowledge/' + NAMES[3], '# Links\n\n[one](<中文 文件.md#中文标题>)\n[two](%E4%B8%AD%E6%96%87%20%E6%96%87%E4%BB%B6.md)\n')
         self.assertEqual(audit.audit_directory(out, self.root)['status'], 'PASS')
 
     def test_unreviewed_and_changed_output_partial(self):
@@ -549,7 +628,7 @@ class ExtractionTests(unittest.TestCase):
         out = self.valid_output()
         # 03 truncated multi-line route annotations
         (out/NAMES[2]).write_text(
-            '# 开放接口文档\n\n| 注解 | 路由 |\n| --- | --- |\n'
+            '# 服务接口说明文档\n\n| 注解 | 路由 |\n| --- | --- |\n'
             '| `@GetMapping(value = {` | `/a` |\n'
             '| `@PostMapping(value = {` | `/b` |\n'
             '| `@RequestMapping(` | `/c` |\n',
@@ -821,6 +900,222 @@ class ExtractionTests(unittest.TestCase):
         path = self.write('facts.json', json.dumps({'features': {'F01': record}}))
         return audit.audit_directory(out, facts_file=path)
 
+    def test_ambiguous_alias_keeps_scene(self):
+        gaps = []
+        result = audit.feature_sections("### 场景 12 查询", lambda *a:gaps.append(a), {"查询":{"F01","F02"}})
+        self.assertIn("S12",result)
+        self.assertEqual(gaps[0][0],"ambiguous_feature")
+
+    def test_request_field_not_response(self):
+        api = "| /lookup | 请求参数 total |"
+        self.assertNotIn("total"," ".join(audit.contract_values(api,"/lookup","response")))
+
+    def test_request_helper_and_branch(self):
+        hits = list(scan.request_candidates("QueryHelper.query('/list'); const x={url: flag ? '/a?id=12' : '/b'}"))
+        self.assertEqual([h["path"] for h in hits],["/list","/a","/b"])
+
+    def test_tables_between_fences(self):
+        path = self.write("facts.json",json.dumps({"features":{"S01":dict(level="L1",traits=[],facts={"behavior":["查询"]},contracts={"/lookup":["total","hidden"]})}}))
+        docs = {audit.BLOCK_1_FILE:"### 场景 S01 测试\n查询 /lookup",
+                audit.API_DOC:"```text\n/lookup hidden\n```\n|路径|响应字段|\n|---|---|\n|/lookup|total|\n```js\n/lookup hidden\n```\n"}
+        gaps = []
+        result = audit.check_feature_facts(path,docs,gaps)
+        self.assertEqual(result["matched_fields"],1)
+        self.assertIn("hidden",gaps[0]["detail"])
+
+    def test_documented_contract(self):
+        import re
+        refs = SCRIPTS.parent/"references"
+        records = re.findall(r"```json\n(.*?)\n```", (refs/"semantic-validation.md").read_text(encoding="utf-8"), re.S)[-1]
+        docs = {audit.API_DOC:(refs/"api-contract-extraction.md").read_text(encoding="utf-8"),
+                audit.BLOCK_1_FILE:"### 场景 FEAT-WW-01 外水调查\n查看调查结果\n##### 子功能 FEAT-WW-01.01 分页\n浏览调查明细，默认第一页，翻页请求 /outer，失败保留原页，分页器读取 data.total",
+                "04-功能清单.md":"| 功能编号 | 功能名称 |\n| --- | --- |\n| FEAT-WW-01 | 外水调查 |"}
+        gaps = []
+        coverage = audit.check_feature_facts(self.write("facts.json",records),docs,gaps)
+        self.assertEqual(gaps,[])
+        self.assertEqual(coverage["matched_fields"],2)
+        self.assertEqual(coverage["evidence_records"],2)
+
+    def test_generic_scene_mapping(self):
+        sections = audit.feature_sections("### 场景 01 水质\n功能编号：FEAT-WW-01\n#### 业务说明\n引用 F22\n### 场景 02 水位\n**场景标识** F-02\n### 场景 F03 调查\n### 场景 04 排放\n路由：/flow", self.fail, {'/flow': {'F04'}})
+        self.assertEqual(set(sections), {'FEAT-WW-01', 'F-02', 'F03', 'F04'})
+
+    def test_duplicate_not_merged(self):
+        gaps = []
+        sections = audit.feature_sections("### 场景 F01 A\n甲\n### 场景 F01 B\n乙", lambda *a:gaps.append(a))
+        self.assertEqual(sections['F01'], ['甲'])
+        self.assertEqual(gaps[0][0], 'duplicate_feature_section')
+
+    def test_check_common_design_with_scenes(self):
+        out = self.valid_output()
+        (out/NAMES[0]).write_text('# 设计\n### 场景 01 外水调查\n## 架构设计\n前端访问服务。\n',encoding='utf-8')
+        report = audit.audit_directory(out)
+        self.assertEqual(sum(n['type']=='missing_section' for n in report['notices']),4)
+        self.assertIn('scenario_gap',{n['type'] for n in report['notices']})
+        self.assertEqual(report['status'],'PASS')
+
+    def test_api_section_and_method_boundaries(self):
+        api = "### GET /lookup\n#### 请求参数\n| page | 页码 |\n#### 响应字段\n| total | 总数 |\n### POST /lookup\n| other | 序号 |"
+        result = ' '.join(audit.contract_values(api,'GET /lookup','response'))
+        self.assertIn('total',result)
+        self.assertNotIn('page',result)
+        self.assertNotIn('other',result)
+
+    def test_api_table_direction(self):
+        api = '| 路径 | 请求参数 | 响应字段 |\n|---|---|---|\n| /lookup | page | total |\n| /other | a | b |'
+        self.assertEqual(''.join(audit.contract_values(api,'/lookup','response')), 'total')
+        self.assertEqual(''.join(audit.contract_values(api,'/lookup','request')), 'page')
+
+    def test_nested_json_contract(self):
+        out = self.valid_output()
+        (out/NAMES[0]).write_text('# 设计\n### 场景 S01 外水\n统计 /outer\n',encoding='utf-8')
+        (out/audit.API_DOC).write_text('# 接口\n### GET /outer\n#### 响应示例\n```json\n{"data":[{"value":2}]}\n```\n',encoding='utf-8')
+        path = self.write('facts.json', json.dumps({'features': {'S01':dict(level='L1',traits=[],facts={'behavior':['统计']},contracts={'GET /outer':{'response':['data.value','wrong']}})}}))
+        report = audit.audit_directory(out,facts_file=path)
+        self.assertEqual(report['feature_coverage']['matched_fields'],1)
+        self.assertEqual(sum(n['type']=='response_field_gap' for n in report['notices']),1)
+
+    def test_relative_and_image_requests(self):
+        hits = list(scan.request_candidates("""
+fetch('./api/list'); axios.get('../service/find'); request('/export/map.png');
+Http.get({method: 'GET', params: {url: './noise.jpg'}, path: '../tiles/a.png?zoom=5'});
+axios({url: './api/list'}); fetch('./private?token=hidden');
+const icons = {url: './logo.png', path: '../docs/index.html'};
+// fetch('./ignored')
+"""))
+        self.assertEqual([row['path'] for row in hits], [
+            './api/list', '../service/find', '/export/map.png', '../tiles/a.png', './api/list'])
+        self.assertEqual(hits[3]['query_keys'], ['zoom'])
+        self.assertEqual(hits[3]['line'], 3)
+
+    def test_custom_option_control(self):
+        hits = list(scan.option_candidates("""<YWChange
+ active={activeNetType}
+ setType={this.activeNetTypeChange} />
+const options = [{ label: '示例', value: 0 }];"""))
+        ctrl = next(x for x in hits if x['kind']=='control')
+        self.assertEqual(ctrl['component'], 'YWChange')
+        self.assertEqual(ctrl['bindings'], {'active':'activeNetType','setType':'this.activeNetTypeChange'})
+        self.assertTrue(any(x['kind']=='option_source' for x in hits))
+
+    def option_fixture(self, limit=4, swap=False, declared=4, entries=4):
+        out = self.valid_output()
+        group = dict(name='网类', component='YWChange', state='activeNetType',
+                     handler='activeNetTypeChange', config_key='netTypes',
+                     expected_count=declared, options=[])
+        design = '# 详设\n### 场景 S01 调查\n切换网类\n'
+        api = '# 接口\n'
+        config = '# 配置\n'
+        visual = '# 案例\n'
+        for n, label in enumerate('甲乙丙丁'):
+            if n < entries:
+                group['options'].append(dict(label=label,value=n,branches=['刷新'+label],
+                    effects=['图例'+label],visual_refs=['案例'+label],
+                    request_mapping=[dict(endpoint='GET query',field='type',sent=str(n))]))
+            if n < limit:
+                design += f'| 网类 | {label} | {n} | 刷新{label} | 图例{label} | 案例{label} |\n'
+            api += f'| S01 | 网类 | {label} | {n} | GET query | type | {3-n if swap else n} |\n'
+            config += f'| S01 | 网类 | {label} | {n} | netTypes |\n'
+            visual += f'案例{label} 对应 {label}\n'
+        for prefix, value in [('01',design),('03',api),('07',config),('12','# 组件\n| S01 | 网类 | YWChange | activeNetType | activeNetTypeChange |')]:
+            (out/next(k for k in NAMES if k.startswith(prefix))).write_text(value,encoding='utf-8')
+        (out/'09-场景.md').write_text(visual,encoding='utf-8')
+        record = dict(level='L1',traits=[],facts={'behavior':['切换网类']},option_groups=[group])
+        facts = self.write('facts.json',json.dumps({'features':{'S01':record}}))
+        return audit.audit_directory(out,facts_file=facts)
+
+    def test_four_options_complete(self):
+        r = self.option_fixture()
+        stats = r['feature_coverage']['option_coverage']
+        for k in ('options','requests','visuals','effects','branches','configuration'):
+            self.assertEqual(stats[k],{'matched':4,'expected':4})
+        self.assertEqual(stats['components']['matched'],1)
+
+    def test_incomplete_options_not_blocking(self):
+        r = self.option_fixture(limit=2)
+        self.assertEqual(r['status'],'PASS')
+        self.assertEqual(r['feature_coverage']['option_coverage']['options'],{'matched':2,'expected':4})
+        self.assertIn('option_effects_gap',{n['type'] for n in r['notices']})
+
+    def test_wrong_option_parameter(self):
+        r = self.option_fixture(swap=True)
+        self.assertEqual(r['feature_coverage']['option_coverage']['requests']['matched'],0)
+        self.assertEqual(sum(n['type']=='option_requests_gap' for n in r['notices']),4)
+
+    def test_missing_option_in_frozen_list(self):
+        r = self.option_fixture(entries=2)
+        self.assertEqual(r['feature_coverage']['option_coverage']['options'],{'matched':2,'expected':4})
+        self.assertIn('option_count_gap',{n['type'] for n in r['notices']})
+
+    def test_dynamic_option_total(self):
+        r = self.option_fixture(declared=None)
+        self.assertEqual(r['feature_coverage']['option_coverage']['unknown_totals'],1)
+        self.assertIn('option_count_unknown',{n['type'] for n in r['notices']})
+
+    def test_more_request_syntax(self):
+        hits = list(scan.request_candidates("Http.put('/p'); axios.delete('/d');\nrequest(\n '/r?page=99&q=hidden'); QueryHelper('/q'); axios.patch('/f');fetch('/bad?token=hidden'); Http.delete('/z')"))
+        self.assertEqual([r['path'] for r in hits],['/p','/d','/r','/q','/f','/z'])
+        self.assertEqual(hits[2]['query_keys'],['page','q'])
+        self.assertNotIn('hidden',str(hits))
+        self.assertEqual(hits[2]['line'],2)
+
+    def test_subfeature_locations(self):
+        hits = list(scan.subfeatures('<TabPane />\n<Button onClick={start}/>\nmapWnd.showPopup()'))
+        self.assertEqual([h['kind'] for h in hits],['tab','action','dialog','map'])
+        self.assertEqual(hits[-1]['line'],3)
+
+    def test_water_investigation_panel_contract_and_sibling(self):
+        out = self.valid_output()
+        (out/NAMES[0]).write_text("""# 设计
+### 场景 02 外水调查
+入口 · F01 · 默认工程
+##### 子功能 F01.01 进水水质
+默认泵站，切指标仅刷新水质。按响应年份生成图例。
+##### 子功能 F01.02 类型占比
+/outer/types 读取 percent，环图中心显示总量。
+""",encoding='utf-8')
+        (out/audit.API_DOC).write_text('# 接口\n/outer/types name value\n/other percent',encoding='utf-8')
+        records = {'F01.01': {'level':'L1','traits':['chart'],'facts':{'behavior':['默认泵站'],'chart':['按响应年份生成图例','环图中心显示总量']}},
+                   'F01.02': {'level':'L1','traits':['metric'],'facts':{'behavior':['环图中心显示总量'],'metric':['读取 percent']},
+                              'contracts':{'/outer/types':['percent']}}}
+        path=self.write('facts.json',json.dumps({'features':records}))
+        report=audit.audit_directory(out,facts_file=path)
+        self.assertEqual(report['feature_coverage']['matched_ids'],2)
+        self.assertEqual(sum(n['type']=='feature_fact_gap' for n in report['notices']),1)
+        self.assertIn('response_field_gap',{n['type'] for n in report['notices']})
+        self.assertEqual(report['status'],'PASS')
+
+    def test_render_and_service_candidates(self):
+        self.write('src/shared/chart.ts',"""const series = [{ yAxisIndex: 1 }];
+Http.get({path: old ? '/old/statistic/net' : '/statistic/net'});
+fetch('/private?token=hidden');""")
+        hits=self.inventory()[0]['pre_extraction_hints']['behavior_candidates']
+        hit=next(r for r in hits if r['path']=='src/shared/chart.ts')
+        self.assertIn('chart',hit['first_lines'])
+        self.assertEqual([r['path'] for r in hit['request_candidates']],['/old/statistic/net','/statistic/net'])
+        self.assertNotIn('hidden',str(hit))
+
+    def test_agent_dirs_excluded_openspec_kept_and_request_noise_filtered(self):
+        self.write('.hope/rules/demo.md', 'agent rule')
+        self.write('.trae/skills/demo.md', 'agent skill')
+        self.write('sub/.codex/notes.md', 'agent note')
+        self.write('openspec/changes/demo/design.md', 'spec design')
+        self.write('src/api.ts', """
+const a = { path: '$.ecity.module.edit.base.OneClickGetLine' };
+const b = { url: '/images/analysis/nodeIcon.png' };
+const c = { path: '02463cf269e2d57eb622cf5b5cc043a9' };
+const d = { path: '12345678-1234-1234-1234-1234567890ab' };
+Http.get({ path: 'addOperLog' });
+Http.post({ path: '/api/v1/items?page=1' });
+""")
+        data, _ = self.inventory()
+        sources = data['document_sources']
+        self.assertIn('openspec/changes/demo/design.md', sources)
+        self.assertFalse(any(p.startswith(('.hope/', '.trae/', 'sub/.codex/')) for p in sources))
+        hits = data['pre_extraction_hints']['behavior_candidates']
+        hit = next(r for r in hits if r['path'] == 'src/api.ts')
+        self.assertEqual([r['path'] for r in hit['request_candidates']], ['addOperLog', '/api/v1/items'])
+
     def test_facts_frontend_and_legacy_scope(self):
         out, record = self.feature_fixture()
         report = self.review_feature(out, record)
@@ -915,7 +1210,7 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(report['status'], 'PASS')
         self.assertEqual([n['file'] for n in report['notices']], [page.name])
         page.write_text('# 工程组件说明\n\n[实现](../../src/missing.ts)', encoding='utf-8')
-        self.assertIn('broken_link', {item['type'] for item in audit.audit_directory(out)['errors']})
+        self.assertIn('outside_knowledge', {item['type'] for item in audit.audit_directory(out)['errors']})
 
     def test_single_import_runtime_components(self):
         self.write('src/pages/view/panel/index.ts', 'export default class Panel {}')

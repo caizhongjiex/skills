@@ -34,9 +34,12 @@ if hasattr(sys.stderr, "reconfigure"):
 
 REQUIRED_COMMON = []
 
+API_DOC = "03-服务接口说明文档.md"
+LEGACY_API_DOCS = ("03-开放接口文档.md", "03-接口说明文档.md")
+ALL_API_DOCS = (API_DOC, *LEGACY_API_DOCS)
 OTHER_REQUIRED_BLOCKS = [
     "02-产品边界说明.md",
-    "03-开放接口文档.md",
+    API_DOC,
     "04-功能清单.md",
     "05-帮助手册.md",
     "06-部署手册.md",
@@ -117,7 +120,7 @@ MERMAID_DIAGRAM_TYPES = (
 TRUNCATED_ANNOTATION_RE = re.compile(
     r"@(?:RequestMapping|GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|ApiOperation|Operation)\s*\([^)\n]*$"
 )
-TRACE_DOCS = (BLOCK_1_FILE, "03-开放接口文档.md", "04-功能清单.md")
+TRACE_DOCS = (BLOCK_1_FILE, API_DOC, "04-功能清单.md")
 FEATURE_ID_RE = re.compile(r'(?:F\d+|(?:F|FEAT)-(?:[A-Z0-9_]+-)*\d+)')
 API_ID_RE = re.compile(r'API-(?:[A-Z0-9_]+-)*\d+')
 ENDPOINT_SYMBOL_RE = re.compile(r'\b[A-Z][A-Za-z0-9_]*(?:Controller|Service|Server)\b(?:\.[a-zA-Z_]\w*)?')
@@ -142,7 +145,7 @@ def table_rows(navigation):
 
 
 SUPPORT_PRODUCTS = {
-    "数据库": ("PG", "人大金仓", "海量", "达梦", "HopeDB", "Oracle", "SQLServer"),
+    "数据库": ("PG", "人大金仓", "海量", "达梦", "HopeDB"),
     "中间件": ("东方通", "宝兰德", "普元"),
 }
 
@@ -218,7 +221,7 @@ def trace_index(navigation, filename):
             pairs.update((fid, api) for fid in features for api in apis)
         elif not ((features and not apis and {'纯前端', '无服务调用'} & set(cells))
                   or (apis and not features and {'无菜单调用', '无前端调用', '独立接口'} & set(cells))):
-            if apis or '接口编号' in columns or '接口ID' in columns or ((features or filename == TRACE_DOCS[1]) and (symbols or route)) or (
+            if apis or '接口编号' in columns or '接口ID' in columns or ((features or filename in ALL_API_DOCS) and (symbols or route)) or (
                     '功能编号' in columns and any('服务端' in c for c in columns)):
                 unlinked += 1
         # Never attribute a list of handlers to each individual API in a summary.
@@ -242,7 +245,12 @@ def trace_index(navigation, filename):
 
 def cross_doc_consistency_issues(doc_navigations: Dict[str, str], counts=None):
     '''Compare actual associations, distinguishing missing evidence from conflicts.'''
-    indices = {name: trace_index(doc_navigations.get(name, ''), name) for name in TRACE_DOCS}
+    names = TRACE_DOCS
+    if API_DOC not in doc_navigations:
+        legacy = next((n for n in LEGACY_API_DOCS if n in doc_navigations), None)
+        if legacy:
+            names = (BLOCK_1_FILE, legacy, TRACE_DOCS[2])
+    indices = {name: trace_index(doc_navigations.get(name, ''), name) for name in names}
     union = set().union(*(index[0] for index in indices.values()))
     known = {}
     for name, (pairs, contracts, proxies, unlinked) in indices.items():
@@ -340,7 +348,7 @@ def quality_warnings(content, navigation, filename):
             yield "missing_toc_index", f"{filename} 篇幅较大，建议在开头补充“快速索引”锚点表，便于按需分段跳读"
 
     # 2. Detect truncated multi-line route annotations dumped verbatim in 03
-    if filename == "03-开放接口文档.md":
+    if filename in ALL_API_DOCS:
         truncated = 0
         raw_lines = prose(content).splitlines()
         for idx, line in enumerate(raw_lines):
@@ -555,6 +563,276 @@ def editorial_issues(navigation, filename):
             yield 'readme_file_versions', '版本正文按工程归并，不输出 README 文件或模块版本表'
 
 
+REVIEW_ID = re.compile(r"(?:" + FEATURE_ID_RE.pattern + r"|S\d+)(?:\.\d+)*")
+
+
+def scenario_key(title, block, aliases, gap):
+    head = block.splitlines()[0].replace("`", "")
+    meta = re.split(r"^####", block, maxsplit=1, flags=re.M)[0].replace("*", "").replace("`", "")
+    for entry in re.findall(r"^#### (?:入口|菜单|功能信息)[^\n]*\n(.*?)(?=^####|\Z)", block, re.M | re.S):
+        meta += "\n" + entry.replace("*", "").replace("`", "")
+    explicit = re.search(r"^场景标识[ \t:：]+(\S+)", meta, re.M)
+    if explicit and REVIEW_ID.fullmatch(explicit[1]):
+        return explicit[1]
+    if REVIEW_ID.fullmatch(title):
+        return title
+    if not title.isdigit():
+        return None
+    token = rf"(?<![A-Za-z0-9_.-])({FEATURE_ID_RE.pattern})(?![A-Za-z0-9_.-])"
+    keys = set(re.findall(token, head))
+    if not keys:
+        for line in meta.splitlines()[1:]:
+            if re.match(r"^\s*(?:功能编号|功能ID|功能标识|入口|菜单|所属功能)", line) or " · " in line:
+                keys.update(re.findall(token, line))
+    if not keys:
+        labels = [head.split(title, 1)[-1].strip()]
+        labels.extend(re.findall(r"^(?:菜单|路由|配置键|配置key)[ \t:：]+(.+)$", meta, re.M | re.I))
+        for label in labels:
+            keys.update(aliases.get(label.strip(), set()))
+    if len(keys) == 1:
+        return keys.pop()
+    if keys:
+        gap("ambiguous_feature", head + " 对应多个功能，请声明场景标识")
+    return "S" + title
+
+
+def contract_values(text, endpoint, direction):
+    """One endpoint row or one section. Ignore request examples for response checks."""
+    method, _, path = endpoint.partition(" ")
+    if not path:
+        path, method = method, ""
+    route = re.compile(r"(?<![\w/.-])" + re.escape(path) + r"(?![\w/.-])")
+    def matches(line):
+        return route.search(line) and (not method or re.search(r"\b" + re.escape(method) + r"\b", line, re.I))
+
+    def side(label):
+        if re.search(r"响应|返回|出参|消费字段|response", label, re.I):
+            return "response"
+        if re.search(r"入参|请求参数|请求字段|请求体|请求示例|request body|request parameters", label, re.I):
+            return "request"
+        return None
+
+    active = 0
+    mode = None
+    header = []
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        line = line.strip()
+        heading = re.match(r"^(#+)\s+", line)
+        if heading:
+            depth = len(heading[1])
+            if depth <= active or re.search(r"(?:^|\s)/[\w{]|(?:GET|POST|PUT|DELETE|PATCH)\s+", line):
+                active = 0
+            if matches(line):
+                active, mode = depth, None
+                yield ""
+                continue
+        if re.fullmatch(r"[-*_]{3,}", line):
+            active = 0
+        if not active and not line.startswith("|") and matches(line):
+            yield ""
+            if (side(line) or "response") == direction:
+                yield line
+            continue
+        if line.startswith("|"):
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip("|"))]
+            if i + 1 < len(lines) and re.match(r"^\s*\|\s*:?-+", lines[i + 1]):
+                header = cells
+                continue
+            if all(re.fullmatch(r":?-+:?", c) for c in cells):
+                continue
+            paths = [c for h, c in zip(header, cells) if re.search(r"路径|路由|URL", h, re.I)]
+            if matches(line) and (not paths or any(route.search(c) for c in paths)):
+                yield ""
+                if any(side(h) for h in header):
+                    yield " ".join(c for h, c in zip(header, cells) if side(h) == direction)
+                elif side(line) in (None, direction):
+                    yield line
+            elif active and not paths:
+                kind = side(" ".join(header)) or mode or "response"
+                if kind == direction:
+                    yield line
+            continue
+        header = []
+        if active and (heading or re.match(r"^\**(?:请求|响应|入参|出参|返回|Response|Request)", line, re.I)):
+            mode = side(line) or ("request" if "请求" in line or "Request" in line else None)
+        if active:
+            if matches(line):
+                yield ""
+            if (mode or side(line) or "response") == direction:
+                yield line
+
+
+def json_fields(value, prefix=""):
+    if isinstance(value, list):
+        for item in value:
+            yield from json_fields(item, prefix)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            name = prefix + key
+            yield name
+            yield from json_fields(item, name + ".")
+
+
+def expand_json(match):
+    if match[2].strip().lower() not in ("", "json"):
+        return "\n"
+    try:
+        return "\n" + " ".join(json_fields(json.loads(match[3]))) + "\n"
+    except ValueError:
+        return "\n"
+
+
+def feature_sections(design, gap, aliases=None):
+    """Keep evidence within the owning scenario or child, never across siblings."""
+    sections = {}
+    for block in re.split(r"(?=^#{1,3} )", design, flags=re.M):
+        title = re.match(r"^### 场景[ \t]+(\S+)", block)
+        owner = scenario_key(title[1], block, aliases or {}, gap) if title else None
+        stack = []
+        for line in block.splitlines():
+            h = re.match(r"^(#{1,6})\s+(.+)", line)
+            if not h:
+                if stack and stack[-1][1]:
+                    sections[stack[-1][1]].append(line.replace(chr(96), ""))
+                continue
+            depth = len(h[1])
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            key = owner if depth == 3 else None
+            match = re.match(r"(?:子功能\s+)?(\S+)\s+\S", h[2])
+            if depth >= 4 and match and REVIEW_ID.fullmatch(match[1]):
+                key = match[1]
+                if owner and not key.startswith(owner + '.'):
+                    gap('feature_parent_gap', key + ' 与所属场景不符')
+                    stack.append((depth, None))
+                    continue
+            if key:
+                if key in sections:
+                    gap("duplicate_feature_section", key + " 实现章节重复")
+                    stack.append((depth, None))
+                    continue
+                sections[key] = []
+                stack.append((depth, key))
+    return sections
+
+
+def option_review(records, sections, documents, api_name, notices):
+    """Compare independent expectations with individual rows, not neighbouring options."""
+    metrics = ("options", "branches", "effects", "requests", "visuals", "configuration", "components")
+    totals = {k: {"matched": 0, "expected": 0} for k in metrics}
+    totals.update(groups=0, unknown_totals=0)
+    if not any("option_groups" in r for r in records.values()):
+        return totals
+
+    def cells(line):
+        return tuple(c.strip().replace("`", "").strip("*") for c in line.strip().strip("|").split("|"))
+
+    sources = {"03": api_name, "07": "07-配置说明.md", "12": "12-工程组件说明.md"}
+    index = {}
+    for prefix, filename in sources.items():
+        body_text = re.sub(r"(?ms)^ *(`{3,}|~{3,})[^\n]*\n.*?^ *\1[ \t]*$", "", prose(documents.get(filename, "")))
+        for line in body_text.splitlines():
+            if line.strip().startswith("|"):
+                row = cells(line)
+                index.setdefault((prefix, row[0]), []).append(row)
+    visual = "\n".join(prose(v) for k, v in documents.items() if k.startswith("09-")).splitlines()
+
+    def strings(items):
+        if not isinstance(items, list) or not all(isinstance(v, str) and v.strip() for v in items):
+            raise ValueError("option fields")
+        return items
+
+    for fid, item in records.items():
+        groups = item.get("option_groups", [])
+        if not isinstance(groups, list):
+            raise ValueError("option_groups")
+        design = [cells(l) for l in sections.get(fid, []) if l.strip().startswith("|")]
+        for group in groups:
+            if not isinstance(group, dict) or not isinstance(group.get("options"), list):
+                raise ValueError("option group")
+            name = strings([group["name"]])[0]
+            totals["groups"] += 1
+
+            def warn(kind, detail, doc="01"):
+                notices.append({"type": kind, "file": sources.get(doc, BLOCK_1_FILE),
+                                "detail": f"{fid} {name} {detail}"})
+
+            def check(metric, ok, detail, doc="01"):
+                totals[metric]["expected"] += 1
+                if ok:
+                    totals[metric]["matched"] += 1
+                else:
+                    warn("option_" + metric + "_gap", detail, doc)
+
+            declared = group.get("expected_count")
+            if declared is None:
+                totals["unknown_totals"] += 1
+                warn("option_count_unknown", "动态或未确认的选项总数，仅核对已知项")
+            elif type(declared) is not int or declared < 0:
+                raise ValueError("expected_count")
+            component = group.get("component")
+            if component:
+                keys = strings([component, group["state"], group["handler"]])
+                check("components", any(row[1:5] == (name, *keys) for row in index.get(("12", fid), [])),
+                      "缺少组件、状态与回调对应关系", "12")
+            if "default" in group:
+                default = strings([group["default"]])[0]
+                if not any(r[:2] == (name, default) and "默认选中" in r[3:] for r in design):
+                    warn("option_default_gap", "未标明默认选中 " + default)
+            seen = set()
+            for opt in group["options"]:
+                if not isinstance(opt, dict):
+                    raise ValueError("option")
+                label = strings([opt["label"]])[0]
+                value = opt["value"]
+                if type(value) not in (str, bool, int, float):
+                    raise ValueError("option value")
+                value = value.strip() if isinstance(value, str) else json.dumps(value)
+                if not value:
+                    raise ValueError("empty option")
+                if (label, value) in seen:
+                    warn("option_duplicate", label + " 重复登记")
+                    continue
+                seen.add((label, value))
+                key = (name, label, value)
+                rows = [r[3:] for r in design if r[:3] == key]
+                check("options", bool(rows), label + " 缺少选项或绑定值")
+                branches = strings(opt.get("branches", []))
+                if not branches:
+                    warn("option_behavior_missing", label + " 未登记切换行为")
+                for metric, phrases in (("branches", branches), ("effects", strings(opt.get("effects", [])))):
+                    for phrase in phrases:
+                        check(metric, any(phrase in cell for row in rows for cell in row), label + " 缺少 " + phrase)
+                if "evidence" in opt and not strings(opt["evidence"]):
+                    warn("option_source_gap", label + " 缺少证据定位")
+                if group.get("config_key"):
+                    expected = (*key, group["config_key"])
+                    check("configuration", any(r[1:5] == expected for r in index.get(("07", fid), [])),
+                          label + " 缺少配置对应关系", "07")
+                mappings = opt.get("request_mapping", [])
+                if not isinstance(mappings, list):
+                    raise ValueError("request_mapping")
+                if not mappings and not opt.get("local_only"):
+                    warn("option_request_unknown", label + " 请求行为未确认")
+                if opt.get("local_only"):
+                    check("requests", not mappings and any("不发请求" in cell for row in rows for cell in row),
+                          label + " 本地处理行为未对齐")
+                for mapping in mappings:
+                    if not isinstance(mapping, dict):
+                        raise ValueError("mapping")
+                    fields = strings([mapping["endpoint"], mapping["field"], mapping["sent"]])
+                    check("requests", any(r[1:7] == (*key, *fields) for r in index.get(("03", fid), [])),
+                          label + " 缺少接口、字段或实际传值对应关系", "03")
+                for ref in strings(opt.get("visual_refs", [])):
+                    check("visuals", any(ref in l for l in visual) and any(ref in r for r in rows),
+                          label + " 缺少与 09 的画面对应 " + ref)
+            if declared is not None and len(seen) != declared:
+                totals["options"]["expected"] += max(0, declared - len(seen))
+                warn("option_count_gap", f"预期 {declared} 项，独立登记 {len(seen)} 项")
+    return totals
+
+
 def check_feature_facts(path, documents, notices):
     """Check frozen phrases in the owning 01 section, never across features."""
     def gap(kind, detail):
@@ -564,35 +842,70 @@ def check_feature_facts(path, documents, notices):
     if not isinstance(records, dict) or not records:
         raise ValueError("features")
     design = documents.get(BLOCK_1_FILE, "")
-    sections = {}
-    current = None
-    for line in design.splitlines():
-        if re.match(r"^#{1,4}\s", line):
-            current = None
-            heading = re.match(r"^####\s+(\S+)\s+\S", line)
-            if heading and FEATURE_ID_RE.fullmatch(heading[1]):
-                current = heading[1]
-                if current in sections:
-                    gap("duplicate_feature_section", current + " 实现章节重复")
-                sections[current] = []
-        elif current and not line.startswith("#"):
-            sections[current].append(line.replace("`", ""))
+    aliases = {}
+    for name, doc in documents.items():
+        if name.startswith("04-"):
+            for ids, _, _, _, cols, _ in trace_rows(doc):
+                for label in ("菜单", "菜单名称", "功能名称", "路由", "配置键", "配置key", "配置Key"):
+                    if cols.get(label):
+                        aliases.setdefault(cols[label], set()).update(ids)
+    sections = feature_sections(design, gap, aliases)
+    counts = {"contracts": 0, "linked_contracts": 0, "fields": 0, "matched_fields": 0,
+              "evidence_records": 0, "interaction_records": 0}
+
+    api_doc_name = API_DOC if API_DOC in documents else next((n for n in LEGACY_API_DOCS if n in documents), API_DOC)
+    api_text = documents.get(api_doc_name, "")
+    api_text = re.sub(r"(?ms)^ *(`{3,}|~{3,})([^\n]*)\n(.*?)^ *\1[ \t]*$", expand_json, api_text).replace(chr(96), "")
     inventory = {fid for name, doc in documents.items() if name.startswith("04-")
                  for ids, *_ in trace_rows(doc) for fid in ids}
     for fid in sorted((inventory | set(sections)) - records.keys()):
         gap("feature_not_reviewed", fid + " 未纳入功能复核")
-    allowed_traits = {"interaction", "calculation", "special", "permission", "lifecycle"}
+    allowed_traits = {"interaction", "calculation", "special", "permission", "lifecycle",
+                      "metric", "chart", "map", "table", "form", "visual", "data_model",
+                      "api_contract", "state", "configuration", "component"}
     allowed_groups = allowed_traits | {"behavior", "initialization", "other"}
     for fid, item in records.items():
-        if not FEATURE_ID_RE.fullmatch(fid) or not isinstance(item, dict):
+        if not REVIEW_ID.fullmatch(fid) or not isinstance(item, dict):
             raise ValueError("feature")
         level = item["level"]
         if level not in ("L1", "L2", "L3"):
             raise ValueError("level")
-        if fid not in inventory:
+        if fid.startswith('F') and fid.split('.')[0] not in inventory:
             gap("feature_index_gap", fid + " 缺少 04 功能索引")
         if fid not in sections:
             gap("feature_section_gap", fid + " 缺少 01 实现章节")
+        if not isinstance(item.get("contracts", {}), dict):
+            raise ValueError("contracts")
+        evidence = item.get("evidence", [])
+        if evidence and isinstance(evidence, list) and all(isinstance(e, dict) and e.get("path") and
+                e.get("type") and (e.get("symbol") or e.get("line")) for e in evidence):
+            counts["evidence_records"] += 1
+        elif "evidence" in item:
+            gap("evidence_gap", fid + " 缺少来源定位")
+        for endpoint, contract in item.get("contracts", {}).items():
+            groups = {"response": contract} if isinstance(contract, list) else contract
+            if not endpoint.strip() or not isinstance(groups, dict) or not groups or set(groups) - {"request", "response"}:
+                raise ValueError("contracts")
+            counts["contracts"] += 1
+            path_only = endpoint.split()[-1]
+            route = re.compile(r"(?<![\w/.-])" + re.escape(path_only) + r"(?![\w/.-])")
+            linked = any(route.search(line) for line in sections.get(fid, []))
+            for direction, fields in groups.items():
+                if not isinstance(fields, list) or not all(isinstance(f, str) and f.strip() for f in fields):
+                    raise ValueError("contracts")
+                rows = list(contract_values(api_text, endpoint, direction))
+                linked = linked and bool(rows)
+                for field in fields:
+                    counts["fields"] += 1
+                    if any(re.search(r"(?<!\w)" + re.escape(field) + r"(?!\w)", line) for line in rows):
+                        counts["matched_fields"] += 1
+                    else:
+                        notices.append({"type": direction + "_field_gap", "file": api_doc_name,
+                                        "detail": fid + " 接口 " + endpoint + " 缺少字段 " + field})
+            if linked:
+                counts["linked_contracts"] += 1
+            else:
+                gap("endpoint_gap", fid + " 接口未在本节与 03 同时找到：" + endpoint)
         required = {"behavior"}
         if level in ("L2", "L3"):
             required.add("interaction")
@@ -604,6 +917,8 @@ def check_feature_facts(path, documents, notices):
         facts = item["facts"]
         if not isinstance(facts, dict) or not set(facts) <= allowed_groups:
             raise ValueError("facts")
+        if facts.get("interaction"):
+            counts["interaction_records"] += 1
         for key in sorted(required | set(traits) | facts.keys()):
             phrases = facts.get(key, [])
             if not isinstance(phrases, list) or not all(isinstance(p, str) and p.replace("`", "").strip() for p in phrases):
@@ -613,6 +928,15 @@ def check_feature_facts(path, documents, notices):
             for i, phrase in enumerate(phrases, 1):
                 if not any(phrase.strip().replace("`", "") in line for line in sections.get(fid, [])):
                     gap("feature_fact_gap", f"{fid} {key} 第 {i} 条未匹配，请核对原意")
+    roots = {k for k in sections if "." not in k}
+    parents = {k.split(".")[0] for k in sections if "." in k}
+    counts["option_coverage"] = option_review(records, sections, documents, api_doc_name, notices)
+    return {**counts, "main_sections": len(roots), "child_sections": len(sections) - len(roots),
+            "split_parents": len(roots & parents), "indexed": len(inventory), "indexed_in_design": len(inventory & roots),
+            "sections": len(sections), "records": len(records),
+            "matched_ids": len(sections.keys() & records.keys()),
+            "missing_records": len((inventory | set(sections)) - records.keys())}
+
 
 
 def component_review(scan_file, documents, output_dir):
@@ -727,6 +1051,44 @@ def review_documents(scan_file, log_file, project_root, documents, notices):
     return stats
 
 
+def unsafe_references(content, page, directory):
+    """Check local references before opening targets, including non-core documents."""
+    from html import unescape
+    root = directory.resolve()
+    target_re = re.compile(
+        r"""(?:\]\(\s*|^\s{0,3}\[[^\]]+\]:\s*|<[^>]*?\b(?:href|src)\s*=\s*["']?)(<[^>]+>|[^"'\s)>]+)""", re.I)
+    for n, line in enumerate(content.splitlines(), 1):
+        decoded = unescape(line)
+        for _ in range(4):
+            value = unquote(decoded)
+            if value == decoded:
+                break
+            decoded = value
+        if re.search(r"\.{2,}[\\/]", decoded):
+            yield n, "outside_knowledge"
+            continue
+        for m in target_re.finditer(line):
+            value = unescape(m[1].strip("<>"))
+            if value.lower().startswith(("https://", "http://", "mailto:", "tel:", "#", "data:")):
+                continue
+            for _ in range(4):
+                value = unquote(value)
+            value = value.split("#", 1)[0].split("?", 1)[0]
+            if not value:
+                continue
+            try:
+                if (value.lower().startswith("file:") or PureWindowsPath(value).drive
+                        or "\\" in value or Path(value).is_absolute()):
+                    yield n, "nonportable_link"
+                    break
+                if not (page.parent / value).resolve().is_relative_to(root):
+                    yield n, "outside_knowledge"
+                    break
+            except (ValueError, RuntimeError, OSError):
+                yield n, "outside_knowledge"
+                break
+
+
 def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_file=None, component_scan=None, document_scan=None, reading_log=None) -> Dict:
     output_dir = output_dir.resolve()
     errors: List[Dict[str, str]] = []
@@ -742,6 +1104,17 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
     def notice(kind, file, detail):
         notices.append({"type": kind, "file": file, "detail": detail})
 
+    legacy_present = [name for name in LEGACY_API_DOCS if name in present]
+    if API_DOC in present:
+        for legacy in legacy_present:
+            notice("duplicate_api_document", legacy, f"旧版 03 文件与 {API_DOC} 同时存在，按新文件核验")
+    elif legacy_present:
+        chosen = legacy_present[0]
+        required.remove(API_DOC)
+        required.add(chosen)
+        notice("legacy_api_document", chosen, f"重新生成时请更名为 {API_DOC}")
+        for extra in legacy_present[1:]:
+            notice("duplicate_api_document", extra, f"存在多个旧版 03 文件，重新生成时请合并并更名为 {API_DOC}")
     for name in sorted(required - present):
         notice("missing_file", name, "未生成，请在交付说明中简述原因")
 
@@ -749,6 +1122,7 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
     md_files = sorted(output_dir / name for name in required & present)
     links_checked = 0
     doc_navigations: Dict[str, str] = {}
+    contracts_docs = {}
     inspected_files = 0
     for md_path in sorted(output_dir.rglob("*")):
         rel_md = md_path.relative_to(output_dir).as_posix()
@@ -769,6 +1143,10 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
             continue
 
         inspected_files += 1
+        if md_path.suffix.lower() in {".md", ".html", ".svg"}:
+            for number, kind in unsafe_references(content, md_path, output_dir):
+                error(kind, f"{rel_md}:{number}", "禁止父目录引用或指向知识库外的文件" if kind == "outside_knowledge"
+                      else "绝对路径或非便携链接，请改用资料标题、章节或源码符号")
         for line_no, line in enumerate(content.splitlines(), start=1):
             # Check leaked local paths
             for pattern, label in LOCAL_PATH_PATTERNS:
@@ -803,6 +1181,8 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
                     "detail": "检测到私网 IP；内容已隐藏",
                 })
 
+        if rel_md.startswith("09-") and md_path.suffix.lower() == ".md":
+            contracts_docs[rel_md] = content
         if not core:
             continue
         if not body(content).strip():
@@ -812,6 +1192,14 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
         if rel_md == "11-国产化支持清单.md":
             check_support(content, rel_md, notice)
         if rel_md == BLOCK_1_FILE:
+            scenarios = re.split(r"^### 场景[ \t]+", prose(content), flags=re.M)[1:]
+            for scenario in scenarios:
+                title = scenario.splitlines()[0]
+                detail = re.split(r"^##[ \t]+", scenario, flags=re.M)[0]
+                for part in ("业务说明", "入口与配置", "前端交互", "服务接口", "数据模型", "异常与验收"):
+                    found = re.search(r"^#### " + part + r"[^\n]*\n(.*?)(?=^#{2,4} |\Z)", detail, re.M | re.S)
+                    if not found or not body(found.group(1)).strip():
+                        notice("scenario_gap", rel_md, title + " 缺少" + part)
             for section in DESIGN_SECTIONS:
                 match = re.search(r'^##\s+(?:\d+[.、]?\s*)?' + section + r'[^\n]*\n(.*?)(?=^##\s|\Z)', prose(content), re.M | re.S)
                 if not match or not body(match.group(1)).strip():
@@ -822,6 +1210,8 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
             navigation = ""
         else:
             doc_navigations[rel_md] = navigation
+            if rel_md in ALL_API_DOCS:
+                contracts_docs[rel_md] = prose(content)
             _, mermaid_issues = inspect_mermaid_blocks(content)
             for detail in mermaid_issues:
                 error("invalid_mermaid_diagram", rel_md, detail)
@@ -844,17 +1234,21 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
             target, _, anchor = raw_target.partition('#')
             decoded = unquote(target)
             if Path(decoded).is_absolute() or PureWindowsPath(decoded).drive or "\\" in decoded:
-                error("nonportable_link", rel_md, "文档链接必须使用 POSIX 相对路径")
                 continue
             resolved = md_path.parent / decoded if decoded else md_path
+            try:
+                if (".." in Path(decoded).parts or decoded.lower().startswith("file:")
+                        or not resolved.resolve().is_relative_to(output_dir.resolve())):
+                    continue  # Already reported with line number above.
+            except (OSError, RuntimeError, ValueError):
+                error("link_read_error", rel_md, "无法解析链接目标")
+                continue
             # Check exact spelling even on case-insensitive filesystems.
             cursor = md_path.parent
             exact = True
             try:
                 for part in Path(decoded).parts:
-                    if part == '..':
-                        cursor = cursor.parent
-                    elif part != '.':
+                    if part != '.':
                         if part not in {child.name for child in cursor.iterdir()}:
                             exact = False
                             break
@@ -882,13 +1276,14 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
         except (OSError, ValueError, KeyError, TypeError):
             notices.append({"type": "invalid_component_scan", "file": "12-工程组件说明.md",
                             "detail": "组件扫描记录缺失或格式错误，跳过运行时对账"})
+    feature_coverage = None
     if facts_file is not None:
         facts_path = Path(facts_file).resolve()
         if output_dir in facts_path.parents or facts_path == output_dir:
             error("facts_in_output", facts_path.name, "功能事实清单须保存在交付目录外")
         else:
             try:
-                check_feature_facts(facts_path, doc_navigations, notices)
+                feature_coverage = check_feature_facts(facts_path, {**doc_navigations, **contracts_docs}, notices)
             except (OSError, ValueError, KeyError, TypeError):
                 warnings.append({"type": "invalid_feature_facts", "file": facts_path.name,
                                  "detail": "功能事实清单缺失或格式错误"})
@@ -903,7 +1298,7 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
             pages = state["pages"]
             if not isinstance(pages, dict):
                 raise ValueError("pages")
-            for name in [BLOCK_1_FILE] + OTHER_REQUIRED_BLOCKS:
+            for name in sorted(required):
                 if name not in doc_navigations:
                     continue
                 page = pages.get(name, {})
@@ -951,6 +1346,7 @@ def audit_directory(output_dir: Path, project_root=None, state_file=None, facts_
         "status": status,
         "validation_scope": scope,
         "document_coverage": coverage,
+        "feature_coverage": feature_coverage,
         "semantic_review": "external_records_checked" if state_file else "not_checked",
         "output_dir": output_dir.name,
         "markdown_files_checked": len(md_files),

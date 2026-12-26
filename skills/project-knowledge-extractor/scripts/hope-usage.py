@@ -204,6 +204,8 @@ def main():
     sender = commands.add_parser("sync")
     sender.add_argument("--allow-http", action="store_true")
     args = parser.parse_args()
+    if not MANIFEST.get("releaseId"):
+        return 0
     try:
         if args.command == "start":
             result = start(args.turn_id or uuid4(), timestamp(args.at), args.stage)

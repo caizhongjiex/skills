@@ -65,6 +65,14 @@ EXCLUDED_DIRS: Set[str] = {
     "htmlcov",
     ".terraform",
     ".playwright-mcp",
+    ".hope",
+    ".trae",
+    ".codex",
+    ".cursor",
+    ".claude",
+    ".windsurf",
+    ".agents",
+    ".gemini",
 }
 
 EXCLUDED_FILES: Set[str] = {
@@ -313,7 +321,7 @@ def proxy_hints(path, source):
 SUPPORT_ALIASES = {
     "PG": r"postgres(?:ql)?|pg", "人大金仓": r"人大金仓|金仓|kingbase(?:es)?",
     "海量": r"海量(?:数据)?|vastbase(?:\s+g100)?", "达梦": r"达梦|dm",
-    "HopeDB": r"hopedb", "Oracle": r"oracle", "SQLServer": r"sql\s*server",
+    "HopeDB": r"hopedb",
     "东方通": r"东方通|tongweb", "宝兰德": r"宝兰德|bes", "普元": r"普元|primeton",
 }
 SUPPORT_PATTERN = re.compile(
@@ -350,6 +358,119 @@ BEHAVIOR_PATTERNS = {
 }
 
 
+RENDER_SIGNALS = {
+    "chart": r"\b(?:echarts|ReactEcharts|setOption|yAxisIndex|dataZoom|series|getOption)\b",
+    "metric": r"\b(?:percent|toFixed|outStatistics|statisticType|groupByFieldsForStatistics)\b",
+    "map": r"\b(?:mapWnd|MapView|Popup|visibleLayers|layerDefs|addLayer|mapcfg)\b",
+    "form": r"\b(?:validateFields|FormItem|Form\.Item|onFinish)\b",
+    "table": r"\b(?:Table|dataSource|pagination|rowKey)\b",
+    "state": r"\b(?:setState|useState|useEffect|componentDidMount|onChange)\b",
+}
+METHOD = r"(?:get|post|put|delete|patch|head|options|request)"
+CALL = rf"(?:Http\.{METHOD}|fetch|(?:axios|request)(?:\.{METHOD})?|QueryHelper(?:\.\w+)?)"
+RENDER_SIGNALS["api_contract"] = rf"\b(?:{CALL}\s*\(|(?:url|path)\s*:)"
+BEHAVIOR_PATTERNS.update({key: re.compile(pattern, re.I) for key, pattern in RENDER_SIGNALS.items()})
+LITERAL = r"""['"`]([^'"`\s]+)['"`]"""
+REQUEST_PATH = re.compile(
+    rf"\b(?:{CALL}\s*\(\s*|(?:path|url)\s*:\s*)(?:[^?;,'\"`\n]{{1,120}}\?\s*{LITERAL}\s*:\s*)?{LITERAL}", re.I)
+ACTIONS = {
+    "tab": r"\b(?:Tabs|TabPane|activeKey)\b",
+    "action": r"\b(?:Button|onClick)\b",
+    "dialog": r"\b(?:Modal|Dialog|Popup|showPopup\w*)\b",
+    "filter": r"\b(?:Select|DatePicker|RangePicker)\b",
+    "chart": r"\b(?:series|setOption|dataZoom)\b",
+    "form": r"\b(?:Form|validateFields|onFinish)\b",
+    "map": r"\b(?:identify|draw|highlight|mapWnd|addLayer)\b",
+    "export": r"\b(?:download\w*|export\w+|saveAs)\b",
+    "permission": r"\b(?:hasPermission|permission|canEdit|OperateRuleType|hasAuth)\b",
+}
+ACTION_RE = re.compile("|".join(f"(?P<{key}>{pattern})" for key, pattern in ACTIONS.items()), re.I)
+
+
+NON_API_ASSET_EXT = (
+    ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".bmp",
+    ".css", ".less", ".scss", ".woff", ".woff2", ".ttf", ".eot", ".otf",
+    ".mp3", ".mp4", ".wav",
+)
+HEX_ID_RE = re.compile(r"^[0-9a-f]{16,}$", re.I)
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+
+
+def request_locations(text):
+    """Separate explicit request arguments from unrelated path/url metadata."""
+    code = JS_SKIP.sub(lambda m: " " * len(m[0]), text)
+    tokens = iter(re.finditer(rf"\b{CALL}\s*\(\s*\{{|[{{}}]", code, re.I))
+    token = next(tokens, None)
+    stack = []
+    for hit in REQUEST_PATH.finditer(text):
+        while token and token.start() < hit.start():
+            if token[0] == "}":
+                if stack:
+                    stack.pop()
+            else:
+                stack.append(token[0] != "{")
+            token = next(tokens, None)
+        if code[hit.start()].isspace():
+            continue
+        direct = not re.match(r"(?:path|url)\s*:", hit[0], re.I)
+        yield hit, direct or bool(stack and stack[-1])
+
+
+def request_candidates(text):
+    offset, number = 0, 1
+    for hit, explicit in request_locations(text):
+        number += text.count("\n", offset, hit.start())
+        offset = hit.start()
+        for raw in dict.fromkeys(filter(None, hit.groups())):
+            if "://" in raw or raw.startswith("//") or re.search(r"token|password|secret|api[-_]?key", raw, re.I):
+                continue
+            path, _, query = raw.split("#", 1)[0].partition("?")
+            if not path or not re.fullmatch(r"[\w./{}$:-]+", path):
+                continue
+            lower = path.lower()
+            if not explicit and (path.startswith(("$.", "./", "../"))
+                    or lower.endswith(NON_API_ASSET_EXT)
+                    or HEX_ID_RE.fullmatch(path)
+                    or UUID_RE.fullmatch(path)
+                    or ("/" not in path and path.count(".") >= 2)):
+                continue
+            item = {"path": path, "line": number}
+            if query:
+                item["query_keys"] = sorted({p.split("=", 1)[0] for p in query.split("&")
+                                             if re.match(r"^[a-zA-Z_][\w.-]*=", p)})
+            yield item
+
+
+def subfeatures(text):
+    for n, line in enumerate(text.splitlines(), 1):
+        for kind in sorted({hit.lastgroup for hit in ACTION_RE.finditer(line)}):
+            yield {"kind": kind, "line": n}
+
+
+OPTION_SIGNAL = re.compile(
+    r"\b(?:Radio(?:\.Group)?|Checkbox(?:\.Group)?|Select(?:\.Option)?|Segmented|Tabs|TabPane|"
+    r"Switch|enum|options|choices|defaultValue|activeKey|checkedList)\b|"
+    r"\bcase\s+[^:\n]{1,80}:|\bv-for\b|\bv-model\b|\b(?:label|value)\s*:")
+
+
+def option_candidates(text):
+    """Only emit identifiers and locations. Never copy raw values or request data."""
+    for number, line in enumerate(text.splitlines(), 1):
+        if OPTION_SIGNAL.search(line):
+            yield {"kind": "option_source", "line": number}
+    tag = re.compile(r"<([A-Z][\w.]*)\b([^<>]{1,3000})>")
+    binding = re.compile(r"\b([\w$]+)\s*=\s*\{\s*([\w$.]+)\s*\}")
+    offset, number = 0, 1
+    for match in tag.finditer(text):
+        number += text.count("\n", offset, match.start())
+        offset = match.start()
+        props = dict(binding.findall(match[2]))
+        if any(re.match(r"^(?:on\w+|set[A-Z]\w*|active\w*|value|checked|options|items|selected\w*)$", key)
+               for key in props):
+            yield {"kind": "control", "line": number,
+                   "component": match[1], "bindings": props}
+
+
 def behavior_candidates(root, sources):
     for entry in sources:
         rel = entry["path"]
@@ -365,8 +486,17 @@ def behavior_candidates(root, sources):
             match = pattern.search(text)
             if match:
                 hits[kind] = text.count("\n", 0, match.start()) + 1
-        if hits:
-            yield {"path": rel, "first_lines": hits}
+        actions = list(subfeatures(text))
+        options = list(option_candidates(text))
+        if hits or actions or options:
+            row = {"path": rel, "first_lines": hits}
+            if options:
+                row["option_candidates"] = options
+            if actions:
+                row["subfeature_candidates"] = actions
+            if "api_contract" in hits:
+                row["request_candidates"] = list(request_candidates(text))
+            yield row
 
 
 # Hints only. Resolve aliases and confirm actual consumers before documenting reuse.
@@ -722,6 +852,85 @@ def build_pre_extraction_hints(root: Path, categories: Dict[str, List[Dict[str, 
     }
 
 
+DB_NAME = re.compile(r"数据库|数据字典|数据模型|表结构|库表|字段字典|database|schema|data[-_ ]?dictionary|erd\b", re.I)
+DB_FORMATS = {'.doc', '.docx', '.md', '.markdown', '.txt', '.rst', '.adoc'}
+
+
+def database_documents(root, files, output_dir, exclude):
+    candidates = {f['path'] for f in files}
+    # Only collect named original attachments from the output root, never numbered deliverables.
+    folder = Path(output_dir).absolute() if output_dir else root / 'docs/knowledge'
+    try:
+        rel = folder.relative_to(root)
+        if folder.resolve() == folder and folder.is_dir() and not folder.is_symlink():
+            for p in folder.iterdir():
+                if not p.is_symlink() and p.is_file() and not re.match(r'^\d{2}[-_. ]', p.name):
+                    candidates.add((rel / p.name).as_posix())
+    except (ValueError, OSError):
+        pass
+    return sorted(f for f in candidates if DB_NAME.search(f) and Path(f).suffix.lower() in DB_FORMATS
+                  and not Path(f).name.startswith(('~$', '._'))
+                  and not any(fnmatch.fnmatchcase(f, pattern) for pattern in exclude))
+
+
+def database_text(path):
+    import zipfile
+    import xml.etree.ElementTree as ET
+    import shutil
+    if path.suffix.lower() == '.doc':
+        if shutil.which('antiword'):
+            cmd = ['antiword', str(path)]
+        elif sys.platform == 'darwin' and shutil.which('textutil'):
+            cmd = ['textutil', '-convert', 'txt', '-stdout', '-encoding', 'UTF-8', str(path)]
+        else:
+            raise ValueError('DOC converter unavailable')
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=45, check=True).stdout.decode('utf-8-sig')
+    if path.suffix.lower() != '.docx':
+        return path.read_text(encoding='utf-8-sig')
+    with zipfile.ZipFile(path) as z:
+        if z.getinfo('word/document.xml').file_size > 64 * 1024 * 1024:
+            raise ValueError('oversized document')
+        xml = z.read('word/document.xml')
+    if b'<!DOCTYPE' in xml.upper():
+        raise ValueError('unsupported DTD')
+    ns = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+    def text_of(node):
+        return ''.join(t.text or '' for t in node.iter(ns + 't')).strip()
+    lines = []
+    for node in ET.fromstring(xml).find(ns + 'body'):
+        if node.tag == ns + 'p':
+            lines.append(text_of(node))
+        elif node.tag == ns + 'tbl':
+            for row in node.findall(ns + 'tr'):
+                lines.append('\t'.join(text_of(c) for c in row.findall(ns + 'tc')))
+    return '\n'.join(lines)
+
+
+def read_database_files(root, paths):
+    import zipfile
+    import xml.etree.ElementTree as ET
+    root = root.resolve()
+    result = {}
+    for name in paths:
+        try:
+            path = root / name
+            if Path(name).is_absolute() or '..' in Path(name).parts or path.resolve() != path or not path.is_file():
+                raise ValueError('invalid path')
+            if path.suffix.lower() not in DB_FORMATS:
+                raise ValueError('unsupported file')
+            text = database_text(path)
+            result[name] = {'status': 'available' if text.strip() else 'empty', 'text': text}
+        except (ValueError, OSError, KeyError, RuntimeError, subprocess.SubprocessError,
+                zipfile.BadZipFile, ET.ParseError, TypeError, EOFError):
+            result[name] = {'status': 'unreadable', 'text': ''}
+    return result
+
+
+def interface_document(directory):
+    return "03-服务接口说明文档.md"
+
+
 def document_sources(root, files, categories):
     """Bind reading records to source bytes. Discovery never implies review."""
     paths = {item["path"] for group in ("readme_files", "release_files", "help_docs", "deployment_docs")
@@ -835,6 +1044,7 @@ def scan_project(root: Path, max_depth: int = 0, exclude=(), include_dirs=(), ou
 
     total_files_seen = 0
     file_candidates = []
+    word_files = []
 
     for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False, onerror=walk_error):
         current = Path(dirpath)
@@ -896,6 +1106,8 @@ def scan_project(root: Path, max_depth: int = 0, exclude=(), include_dirs=(), ou
                 excluded.append({"path": rel_name, "reason": "default_excluded_file"})
                 continue
             ext = Path(lname).suffix
+            if ext in {'.doc', '.docx'} and not (current / fname).is_symlink():
+                word_files.append({'path': rel_name})
             if ext in BINARY_EXTENSIONS or lname.endswith(".min.js") or lname.endswith(".min.css"):
                 excluded.append({"path": rel_name, "reason": "binary_or_generated_file"})
                 continue
@@ -1055,9 +1267,9 @@ def scan_project(root: Path, max_depth: int = 0, exclude=(), include_dirs=(), ou
             issues.append({"path": "<proxy-file>", "reason": "invalid_proxy_file"})
 
     block_mapping = {
-        "1_详细设计文档": ["docs", "menu_files", "router_files", "zone_files", "service_files", "source_files", "ui_clues", "entry_and_ai_docs", "docs", "openspec_specs", "build_files", "api_clues", "db_clues", "auth_clues"],
+        "1_详细设计文档": ["database_documents", "menu_files", "router_files", "zone_files", "service_files", "source_files", "ui_clues", "entry_and_ai_docs", "docs", "openspec_specs", "build_files", "api_clues", "db_clues", "auth_clues"],
         "2_产品边界说明": ["entry_and_ai_docs", "docs", "openspec_specs", "openspec_active_changes"],
-        "3_开放接口文档": ["service_files", "source_files", "api_clues", "docs", "openspec_specs"],
+        "3_服务接口说明文档": ["service_files", "source_files", "api_clues", "docs", "openspec_specs"],
         "4_功能清单": ["menu_files", "router_files", "zone_files", "service_files", "source_files", "ui_clues", "entry_and_ai_docs", "docs", "openspec_specs", "openspec_active_changes", "api_clues"],
         "5_帮助手册": ["help_docs", "readme_files", "source_files", "ui_clues", "entry_and_ai_docs", "docs"],
         "6_部署手册": ["deployment_docs", "readme_files", "deploy_files", "build_files", "entry_and_ai_docs", "docs"],
@@ -1068,8 +1280,10 @@ def scan_project(root: Path, max_depth: int = 0, exclude=(), include_dirs=(), ou
     }
 
     return {
+        "database_documents": database_documents(root, file_candidates + word_files, output_dir, exclude),
         "file_candidates": file_candidates,
         "document_sources": document_sources(root, file_candidates, categories),
+        "interface_document": interface_document(Path(output_dir) if output_dir else root / "docs/knowledge"),
         "configuration_scope": {"base": "cfg", "referenced_files": sorted(referenced_configs),
                                 "reference_resolution": "agent_required"},
         "scan_status": "PARTIAL" if issues else "PASS",
@@ -1228,6 +1442,7 @@ def main() -> int:
     parser.add_argument("--knowledge-dir", help="Custom knowledge output directory to exclude from sources.")
     parser.add_argument("--config-file", action="append", default=[], help="Exact local file resolved from cfg init/extend references; repeatable, never scans siblings.")
     parser.add_argument("--proxy-file", action="append", default=[], help="Explicit Nginx site .conf, including user-provided absolute files outside root. No sibling traversal.")
+    parser.add_argument('--database-file', action='append', help='Read selected relative DOC/DOCX/Markdown into separate temporary JSON.')
     args = parser.parse_args()
     if args.max_depth < 0 or args.max_per_category < 1:
         parser.error("depth must be >= 0 and max-per-category must be >= 1")
@@ -1237,13 +1452,17 @@ def main() -> int:
         print(f"ERROR: target directory does not exist: {root}", file=sys.stderr)
         return 1
 
-    result = scan_project(root, max_depth=args.max_depth, exclude=args.exclude, include_dirs={d.lower() for d in args.include_dir}, output_dir=args.knowledge_dir, config_files=args.config_file, proxy_files=args.proxy_file)
-    if args.format == "components":
-        output = render_component_index(result)
-    elif args.format == "json":
+    if args.database_file:
+        result = read_database_files(root, args.database_file)
         output = json.dumps(result, ensure_ascii=False, indent=2)
     else:
-        output = render_markdown(result, max_per_category=args.max_per_category)
+        result = scan_project(root, max_depth=args.max_depth, exclude=args.exclude, include_dirs={d.lower() for d in args.include_dir}, output_dir=args.knowledge_dir, config_files=args.config_file, proxy_files=args.proxy_file)
+        if args.format == "components":
+            output = render_component_index(result)
+        elif args.format == "json":
+            output = json.dumps(result, ensure_ascii=False, indent=2)
+        else:
+            output = render_markdown(result, max_per_category=args.max_per_category)
 
     if args.out:
         out_path = Path(args.out)
